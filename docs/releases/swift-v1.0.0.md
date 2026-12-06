@@ -1,8 +1,25 @@
 # Open Wisper Swift 1.0.0
 
-Status: **downloadable release candidate; final live acceptance is pending**. [GitHub prerelease `swift-v1.0.0-rc.2`](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.2) distributes the ready-to-run Apple Silicon app. Version 1 closes the Swift feature baseline before work on the independent Rust app. The bundle identifies itself as **1.0.0, build 2**, with bundle ID `dev.akib.openwisper.swift`; this prerelease does not claim every acceptance scenario has passed.
+**Current prerelease:** [Open Wisper Swift 1.0.0-rc.3](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.3). The remaining live acceptance checks are listed below.
 
-## Current candidate — November 15, 2026
+## Current candidate — December 6, 2026
+
+[Download the Apple Silicon app ZIP](https://github.com/Akib306/open-wisper/releases/download/swift-v1.0.0-rc.3/Open-Wisper-Swift-1.0.0-rc.3-macos-arm64.zip) · [Installation and macOS first launch](../../native/swift/README.md#download-and-install)
+
+This release fixes automatic insertion into a focused Chrome field whose accessibility tree has yet to initialize. A cold Chrome session reproduced the Copy fallback on rc.2. With the fix installed, the real Option-D start/stop flow placed the microphone transcript at the caret in a Chrome textarea and a rich-text field. A separate native delivery check confirmed that a password field stayed empty. All 117 Swift tests passed.
+
+| Artifact | Identity |
+| --- | --- |
+| Release tag | `swift-v1.0.0-rc.3` |
+| App archive | `Open-Wisper-Swift-1.0.0-rc.3-macos-arm64.zip` — 610,194,307 bytes |
+| Archive SHA-256 | `77316ce92f534e3ed5a63fe97c08e5b9f6da421c74ae1236c193d69d58a3627d` |
+| App executable SHA-256 | `b62539c84da91f96d0935a4d6400b10de58c01d842a5ae6eed721a754e943ce9` |
+| Bundle metadata | 1.0.0 / build 3, `dev.akib.openwisper.swift` |
+| Companion assets | `SHA256SUMS.txt`, `BUILD-INFO.json` |
+
+Fresh extraction passed strict signature verification, architecture and bundle version checks, and offline integrity checks for all three bundled engine/model profiles.
+
+## Second candidate — November 15, 2026
 
 **[Download Open Wisper Swift 1.0.0-rc.2](https://github.com/Akib306/open-wisper/releases/download/swift-v1.0.0-rc.2/Open-Wisper-Swift-1.0.0-rc.2-macos-arm64.zip)** for Apple Silicon, macOS 14+. Extract the ZIP, quit the previous app after keeping any wanted transcript, and drag **Open Wisper Swift.app** into Applications. The engine and all three English models are included. The ad-hoc-signed app is not notarized; follow the [first-launch instructions](../../README.md#download-for-macos) if macOS blocks it. Updates can require renewed Accessibility consent.
 
@@ -117,4 +134,4 @@ For an eventual installation, preserve any wanted transcript, quit the existing 
 
 Hold/Fn-only shortcuts, device selection, VAD/streaming/resident inference, multilingual profiles, history, snippets/rewrite, launch-at-login, OTA updates, notarized public distribution, and controlled language/engine benchmarks remain outside Swift v1. The preview is downloadable while the declared live matrix remains pending; it is not a fully accepted stable release. The upstream whisper.cpp public security-advisory API returned no published entries on November 14, 2026; this is a check of that inventory, not a complete vulnerability assessment. A project-wide source distribution license remains unselected; the bundled third-party notices are included.
 
-The first downloadable candidate uses `swift-v1.0.0-rc.1`, targeting the reviewed source at `3482c4d`; the current UI/delivery candidate uses `swift-v1.0.0-rc.2` and its matching source tag. Reserve `swift-v1.0.0` for stable acceptance; do not move the candidate tag or replace its asset bytes silently. Future versions receive a new tag and artifact/checksum. Continue with the [Rust handoff](../rust-handoff.md), carrying the behavior contract and unresolved checks forward.
+Each prerelease has a matching source tag and its own archive and checksum. The first candidate is `swift-v1.0.0-rc.1`, the UI update is `swift-v1.0.0-rc.2`, and the Chrome fix is `swift-v1.0.0-rc.3`. The `swift-v1.0.0` tag is reserved for stable acceptance. See the [Rust handoff](../rust-handoff.md) for the independent implementation track.

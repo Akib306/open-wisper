@@ -1,5 +1,12 @@
 # Open Wisper Swift changelog
 
+## 1.0.0-rc.3 — December 6, 2026
+
+- Fix Chrome falling back to Copy when a focused editor has a caret but Chrome has yet to expose it to macOS Accessibility. Open Wisper now activates Chrome’s accessibility tree when recording starts.
+- Add a first-launch guide for macOS **Open Anyway** and cursor-insertion permissions.
+
+[GitHub prerelease](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.3) · Bundle 1.0.0, build 3.
+
 ## 1.0.0-rc.2 — November 15, 2026
 
 The UI and cursor-delivery update is available as [GitHub prerelease `swift-v1.0.0-rc.2`](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.2). It packages the verified installed build without rebuilding or re-signing; bundle metadata remains 1.0.0/build 2. The first candidate remains available under its original tag.

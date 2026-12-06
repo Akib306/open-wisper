@@ -2,15 +2,29 @@
 
 Offline English dictation in a native macOS menu-bar app. Start and stop recording with a keyboard shortcut; transcription runs locally and follows the text field and selection captured at Stop. Review and Copy are available when insertion needs your attention.
 
-**Release candidate 1.0.0-rc.2 (bundle 1.0.0, build 2).** See the [release record](../../docs/releases/swift-v1.0.0.md) for the final Swift scope, code-review findings, verification and pending live checks, the [changelog](CHANGELOG.md) for user-facing changes, and the [Rust handoff](../../docs/rust-handoff.md) for the next track.
+**Release candidate 1.0.0-rc.3 (bundle 1.0.0, build 3).** See the [changelog](CHANGELOG.md) and [release record](../../docs/releases/swift-v1.0.0.md).
 
 ## Download and install
 
-**[Download the ready-to-run app for Apple Silicon](https://github.com/Akib306/open-wisper/releases/download/swift-v1.0.0-rc.2/Open-Wisper-Swift-1.0.0-rc.2-macos-arm64.zip)** (macOS 14+, approximately 610 MB). Unzip it, drag **Open Wisper Swift.app** to **Applications**, and open it there. The speech engine and all three models are included; no development tools or provisioning commands are required.
+1. **[Download Open Wisper Swift for Apple Silicon](https://github.com/Akib306/open-wisper/releases/download/swift-v1.0.0-rc.3/Open-Wisper-Swift-1.0.0-rc.3-macos-arm64.zip)**. The ZIP is about 610 MB and includes the offline engine and three English models. On the [GitHub release page](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.3), the app ZIP is under **Assets**.
+2. Unzip the download and drag **Open Wisper Swift.app** into **Applications**. If you are updating, quit the old app before replacing it.
+3. Open the app from **Applications**. Its controls live in the menu bar. On your first recording, allow microphone access. For automatic insertion, turn on **Open Wisper Swift** under **System Settings → Privacy & Security → Accessibility**. The app’s **Enable cursor insertion…** button takes you there.
 
-This is an ad-hoc-signed, unnotarized preview. If macOS blocks the first launch and you trust the downloaded build, use **System Settings → Privacy & Security → Open Anyway**, then confirm Open. [Apple's instructions](https://support.apple.com/en-us/102445) explain the prompt. Grant microphone access on first recording and Accessibility for cursor insertion as described below. An Intel build is not available.
+The app requires an Apple Silicon Mac with macOS 14 or later. Updates to the ad-hoc-signed app can require renewed macOS permissions.
 
-Choose the app ZIP under [release assets](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.2), rather than GitHub's source-code archives. Updates use the same download-and-drag process after quitting the previous app. Keep a copy of the previous bundle if you need to roll back; macOS may require renewed consent for changed ad-hoc code.
+### If macOS blocks the first launch
+
+The app is ad-hoc signed and lacks Apple notarization. If you downloaded it from this project’s release page and trust it, approve this app in macOS.
+
+1. Try opening **Open Wisper Swift.app** from **Applications**. Dismiss the warning with **Done**.
+2. Open **System Settings → Privacy & Security** and scroll down to **Security**. Find the message about **Open Wisper Swift** and click **Open Anyway**. Apple makes this button available for about an hour after the blocked attempt. Try opening the app again if the button has expired.
+3. Authenticate with Touch ID or your Mac password if prompted, then confirm **Open** or **Open Anyway**. macOS saves the exception for this app.
+
+![macOS Privacy & Security showing Open Anyway beside a blocked app under Security](https://cdsassets.apple.com/live/7WUAS350/images/macos/sequoia/macos-sequoia-system-settings-privacy-and-security-open-app-anyway.png)
+
+Apple’s screenshot shows “Example App.” Look for **Open Wisper Swift** in the same spot. [Apple’s first-launch guidance](https://support.apple.com/en-ca/102445)
+
+Gatekeeper’s **Open Anyway** lets the app launch. The separate **Accessibility** switch lets it insert text in other apps.
 
 ## Use
 
@@ -19,7 +33,7 @@ Choose the app ZIP under [release assets](https://github.com/Akib306/open-wisper
 3. After local transcription, words are sent to the field and selection captured at Stop. The app does not pop up or take focus. Web editors use one targeted Paste, even if they report writable `AXSelectedText`; native fields use direct selected-text replacement where supported, otherwise Paste. It checks process identity, element, selection, editability, and security before writing. Keep the destination unchanged while transcription finishes.
 4. If insertion cannot proceed, the quiet indicator offers **Review** and **Copy**. Only choosing Review opens the app. You can turn off **Insert at cursor when dictation stops** in Settings. Closing/dismissing review or starting another session clears the in-memory transcript. Closing the window during recording leaves the visible indicator and menu controls running.
 
-At Start, the app asks the foreground editor to expose its accessibility tree using Electron’s documented `AXManualAccessibility` handshake; it repeats preparation if you switch apps while recording. This does not capture a destination until Stop. Focus resolution verifies the process owner, and the secure-field check supports deep editor layouts within a 128-parent and 250 ms traversal budget. Missing ancestry and secure fields still block insertion.
+At Start, the app asks the foreground editor to expose its accessibility tree using Electron’s documented `AXManualAccessibility` handshake or an application-role query for Chrome; it repeats preparation if you switch apps while recording. This does not capture a destination until Stop. Focus resolution verifies the process owner, and the secure-field check supports deep editor layouts within a 128-parent and 250 ms traversal budget. Missing ancestry and secure fields still block insertion.
 
 Focus resolution follows explicit focused-child links through containers within the same process, bounded to 16 elements and 250 ms. A writable native text view may omit the optional `AXEnabled` attribute; that definitive unsupported response is accepted only with positive editability evidence. Explicit disabled states, malformed values, and other accessibility errors still block insertion.
 
