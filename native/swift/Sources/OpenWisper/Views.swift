@@ -12,6 +12,42 @@ private struct PebblePalette {
     var copper: Color { dark ? Color(red: 1, green: 0.69, blue: 0.52) : Color(red: 0.608, green: 0.290, blue: 0.188) }
     var copperSurface: Color { dark ? Color(red: 0.28, green: 0.19, blue: 0.16) : Color(red: 0.965, green: 0.890, blue: 0.827) }
     var navigation: Color { dark ? seaGlass : Color(red: 0.910, green: 0.925, blue: 0.886) }
+    var onTeal: Color { dark ? surface : .white }
+    var onCopper: Color { dark ? copperSurface : .white }
+    var paper: Color { dark ? Color(red: 0.12, green: 0.21, blue: 0.21) : Color(red: 1, green: 0.994, blue: 0.977) }
+}
+
+private struct PebbleGlass<Surface: Shape>: ViewModifier {
+    let shape: Surface
+    let tint: Color
+    let fallback: Color
+    let live: Bool
+
+    func body(content: Content) -> some View {
+        if live {
+            liveMaterial(content)
+        } else {
+            content.background(fallback, in: shape)
+        }
+    }
+
+    @ViewBuilder private func liveMaterial(_ content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26, *) {
+            content.glassEffect(.regular.tint(tint), in: shape)
+        } else {
+            frostedMaterial(content)
+        }
+        #else
+        frostedMaterial(content)
+        #endif
+    }
+
+    private func frostedMaterial(_ content: Content) -> some View {
+        content.background {
+            shape.fill(.regularMaterial).overlay { shape.fill(tint) }
+        }
+    }
 }
 
 @MainActor final class WindowNavigation: ObservableObject {
@@ -22,6 +58,7 @@ private struct PebblePalette {
     @ObservedObject var model: AppModel
     @ObservedObject var session: SessionCoordinator
     var previewMemory: TranscriptionMemory? = nil
+    var useLiveWindowEffects = true
     @Environment(\.colorScheme) private var colorScheme
     @ObservedObject var navigationState = WindowNavigation()
     private var reviewSelected: Bool { navigationState.reviewSelected }
@@ -29,12 +66,6 @@ private struct PebblePalette {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 7) {
-                Image(systemName: "mic").font(.system(size: 18, weight: .medium))
-                    .foregroundStyle(palette.teal).accessibilityHidden(true)
-                Text("Open Wisper").font(.system(size: 17, weight: .semibold))
-            }
-            .padding(.top, 12).padding(.bottom, 18)
             HStack(spacing: 3) {
                 navigation("Ready", selected: !model.settingsOpen && !reviewSelected) {
                     model.settingsOpen = false; navigationState.reviewSelected = false
@@ -50,7 +81,11 @@ private struct PebblePalette {
                 }
                 .keyboardShortcut("3", modifiers: [.command])
             }
-            .padding(3).background(palette.navigation, in: Capsule()).padding(.horizontal, 22)
+            .padding(3)
+            .modifier(PebbleGlass(shape: RoundedRectangle(cornerRadius: 12), tint: palette.teal.opacity(0.18),
+                                  fallback: palette.navigation, live: useLiveWindowEffects))
+            .frame(maxWidth: 380)
+            .padding(.horizontal, 22).padding(.top, 12)
             if model.settingsOpen {
                 SettingsView(model: model)
             } else {
@@ -60,14 +95,15 @@ private struct PebblePalette {
                             if reviewSelected && !session.phase.isActive { review } else { ready }
                             recovery
                         }
-                        .padding(.horizontal, 26).padding(.top, 26).padding(.bottom, 24)
+                        .frame(maxWidth: 540)
+                        .padding(.horizontal, 22).padding(.top, 18).padding(.bottom, 16)
                         .frame(maxWidth: .infinity)
                     }
                     if reviewSelected && !session.phase.isActive && !session.transcript.isEmpty {
-                        reviewActions.padding(.horizontal, 26).padding(.bottom, 16)
+                        reviewActions.frame(maxWidth: 540).padding(.horizontal, 22).padding(.vertical, 10)
                     }
                     TranscriptionMemoryView(memory: previewMemory ?? session.lastTranscriptionMemory, metrics: session.metrics, secondary: palette.secondary)
-                        .padding(.horizontal, 26).padding(.bottom, 18)
+                        .frame(maxWidth: 540).padding(.horizontal, 22).padding(.bottom, 16)
                 }
             }
         }
@@ -83,21 +119,25 @@ private struct PebblePalette {
 
     private func navigation(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(title).font(.system(size: 12, weight: selected ? .semibold : .regular))
-                .frame(maxWidth: .infinity).padding(.vertical, 8)
-                .background(selected ? palette.surface : Color.clear, in: Capsule())
+            Text(title).font(.system(size: 13, weight: selected ? .semibold : .medium))
+                .foregroundStyle(selected ? palette.onTeal : palette.ink)
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .background(selected ? palette.teal : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+                .contentShape(Rectangle())
         }
         .buttonStyle(PebbleNavigationStyle()).accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityLabel("\(title) tab")
     }
 
     private var ready: some View {
-        VStack(spacing: 0) {
+        let colors = PebblePalette(dark: true)
+        let recording = session.phase == .recording
+        return VStack(spacing: 0) {
             Text(session.phase == .recording ? "Recording" : session.phase.isActive ? session.phase.title : model.engineReady ? "Ready to\ndictate." : model.checkingEngine ? "Checking engine" : "Set up dictation")
                 .font(.system(size: 27, weight: .medium)).tracking(-0.6)
                 .frame(maxWidth: 250).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
             Text(session.phase.isActive ? activeDescription : model.engineReady ? "Place your cursor, then use the shortcut." : "Choose a local model in Settings.")
-                .font(.system(size: 13)).lineSpacing(5).foregroundStyle(palette.secondary)
+                .font(.system(size: 13)).lineSpacing(5).foregroundStyle(colors.secondary)
                 .frame(maxWidth: 270).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)
             Button {
@@ -111,21 +151,23 @@ private struct PebblePalette {
                         .font(.system(size: 11, weight: .semibold))
                 }
                 .frame(width: 76, height: 76)
-                .foregroundStyle(session.phase == .recording ? palette.copper : colorScheme == .dark ? palette.surface : .white)
-                .background(session.phase == .recording ? palette.copperSurface : palette.teal, in: Circle())
+                .foregroundStyle(recording ? colors.onCopper : colors.onTeal)
+                .background(recording ? colors.copper : colors.teal, in: Circle())
                 .contentShape(Circle())
             }
-            .buttonStyle(PebbleNavigationStyle()).padding(.top, 22)
+            .buttonStyle(PebbleNavigationStyle()).padding(.top, 16)
             .accessibilityLabel(session.phase == .recording ? "Stop recording" : session.phase.isActive ? session.phase.title : model.checkingEngine ? "Verifying engine" : model.engineReady ? "Start dictation" : "Set up local transcription")
             .accessibilityHint(!model.engineReady && !session.phase.isActive ? "Opens Settings" : "")
             .keyboardShortcut(.return, modifiers: [.command])
             .disabled((session.phase.isActive && session.phase != .recording) || (!session.phase.isActive && model.checkingEngine))
             if session.phase == .recording, let started = session.recordingStartedAt {
-                Text(started, style: .timer).font(.caption.monospacedDigit()).foregroundStyle(palette.secondary).padding(.top, 10)
+                Text(started, style: .timer).font(.caption.monospacedDigit()).foregroundStyle(colors.secondary).padding(.top, 10)
             } else if !session.phase.isActive {
-                Text(model.shortcutLabel).font(.caption.weight(.medium)).foregroundStyle(palette.secondary)
+                Text(model.shortcutLabel).font(.caption.weight(.medium)).foregroundStyle(colors.ink)
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(palette.navigation, in: Capsule()).padding(.top, 12)
+                    .modifier(PebbleGlass(shape: Capsule(), tint: colors.teal.opacity(0.18),
+                                          fallback: colors.seaGlass, live: useLiveWindowEffects))
+                    .padding(.top, 12)
                     .accessibilityLabel("Dictation shortcut: \(model.shortcutLabel)")
             }
             if session.phase.isActive {
@@ -134,41 +176,65 @@ private struct PebblePalette {
                     .keyboardShortcut(.escape, modifiers: []).disabled(session.phase == .cancelling)
             } else if !model.settings.automaticInsertion {
                 Text("Automatic insertion is off. Review and copy after dictating.")
-                    .font(.caption).foregroundStyle(palette.secondary).multilineTextAlignment(.center)
+                    .font(.caption).foregroundStyle(colors.secondary).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true).padding(.top, 12)
             }
         }
+        .foregroundStyle(colors.ink).tint(colors.teal)
+        .environment(\.colorScheme, .dark)
+        .padding(14)
+        .frame(maxWidth: 380)
+        .background(recording ? colors.copperSurface : colors.paper, in: RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder((recording ? colors.copper : colors.teal).opacity(0.24))
+            .allowsHitTesting(false))
+        .frame(maxWidth: .infinity)
     }
 
     private var review: some View {
-        VStack(spacing: 14) {
+        VStack(alignment: .leading, spacing: 12) {
             Text(session.failure != nil ? "Dictation interrupted" : session.transcript.isEmpty ? "No transcript yet" : "Review transcript")
-                .font(.system(size: 24, weight: .medium)).tracking(-0.5).multilineTextAlignment(.center)
+                .font(.system(size: 24, weight: .semibold)).tracking(-0.5)
+                .accessibilityAddTraits(.isHeader)
             if !session.transcript.isEmpty {
-                Text(session.transcript).textSelection(.enabled).font(.system(size: 15)).lineSpacing(7)
+                Text(session.transcript).textSelection(.enabled).font(.system(size: 15)).lineSpacing(5)
+                    .padding(16)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(session.deliveryResult?.message ?? "Transcript ready to copy.")
-                    .font(.caption).foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true)
-                Text("Closing this window or starting a new recording clears this text.")
-                    .font(.caption).foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true)
+                    .background(palette.paper, in: RoundedRectangle(cornerRadius: 12))
+                    .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(palette.secondary.opacity(0.24))
+                        .allowsHitTesting(false))
             } else {
                 if session.failure == nil {
                     Text("Use your shortcut to start dictating.")
-                        .font(.callout).foregroundStyle(palette.secondary).multilineTextAlignment(.center)
+                        .font(.callout).foregroundStyle(palette.secondary)
                 }
                 Button("Go to Ready") { navigationState.reviewSelected = false }
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var reviewActions: some View {
-        HStack(spacing: 8) {
-            Button("Clear") { session.dismissResult(); navigationState.reviewSelected = false }
-                .buttonStyle(PebbleActionStyle(background: palette.navigation, foreground: palette.ink))
-                .accessibilityLabel("Clear transcript")
-            Button(session.deliveryResult?.outcome == .copied ? "Copied" : copyFailed(session) ? "Try Copy again" : "Copy") { session.copyResult() }
-                .buttonStyle(PebbleActionStyle(background: palette.teal, foreground: colorScheme == .dark ? palette.surface : .white))
+        VStack(alignment: .leading, spacing: 8) {
+            Label(session.deliveryResult?.message ?? "Transcript ready to copy.",
+                  systemImage: copyFailed(session) ? "exclamationmark.triangle" : "info.circle")
+                .font(.caption)
+                .foregroundStyle(copyFailed(session) ? palette.copper : palette.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                Button("Clear") { session.dismissResult(); navigationState.reviewSelected = false }
+                    .buttonStyle(PebbleActionStyle(background: palette.navigation, foreground: palette.ink))
+                    .accessibilityLabel("Clear transcript")
+                Button {
+                    session.copyResult()
+                } label: {
+                    Label(session.deliveryResult?.outcome == .copied ? "Copied" : copyFailed(session) ? "Try Copy again" : "Copy",
+                          systemImage: session.deliveryResult?.outcome == .copied ? "checkmark" : "doc.on.doc")
+                }
+                .buttonStyle(PebbleActionStyle(background: palette.teal, foreground: palette.onTeal))
                 .keyboardShortcut("c", modifiers: [.command, .shift])
+            }
+            Text("Closing this window or starting a new recording clears this text.")
+                .font(.caption).foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -218,8 +284,9 @@ private struct PebbleActionStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.system(size: 12, weight: .medium))
-            .frame(maxWidth: .infinity).padding(.vertical, 11)
+            .frame(maxWidth: .infinity, minHeight: 38)
             .foregroundStyle(foreground).background(background, in: Capsule())
+            .contentShape(Rectangle())
             .opacity(configuration.isPressed ? 0.75 : 1)
     }
 }
@@ -270,9 +337,9 @@ private struct TranscriptionMemoryView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
+            VStack(alignment: .leading, spacing: 16) {
                 section("Transcription engine") {
-                    Picker("Offline Whisper model", selection: Binding(
+                    Picker("Local model", selection: Binding(
                         get: { model.settings.whisperModel ?? .base }, set: { model.chooseModel($0) }
                     )) {
                         Text("Tiny English (fastest)").tag(WhisperModel.tiny)
@@ -280,10 +347,12 @@ private struct TranscriptionMemoryView: View {
                         Text("Small English").tag(WhisperModel.small)
                         Text("Custom profile…").tag(WhisperModel.custom)
                     }
-                    .labelsHidden().pickerStyle(.menu).frame(maxWidth: .infinity, alignment: .leading)
+                    .pickerStyle(.menu)
                     .accessibilityLabel("Offline Whisper model")
-                    Text(model.checkingEngine ? "Verifying engine and model…" : model.engineReady ? "Engine ready" : "Engine unavailable. Open details to set up.")
-                        .font(.caption).foregroundStyle(model.engineReady || model.checkingEngine ? palette.secondary : palette.copper)
+                    Label(model.checkingEngine ? "Verifying engine and model…" : model.engineReady ? "Engine ready" : "Engine unavailable. Open details to set up.",
+                          systemImage: model.checkingEngine ? "clock" : model.engineReady ? "checkmark.circle" : "exclamationmark.triangle")
+                        .font(.caption.weight(.medium))
+                        .foregroundStyle(model.checkingEngine ? palette.secondary : model.engineReady ? palette.teal : palette.copper)
                         .fixedSize(horizontal: false, vertical: true)
                     DisclosureGroup("Engine details", isExpanded: $engineDetails) {
                         VStack(alignment: .leading, spacing: 8) {
@@ -303,10 +372,10 @@ private struct TranscriptionMemoryView: View {
                         }
                         .padding(.top, 8)
                     }
-                    .font(.caption)
+                    .font(.callout)
                 }
-                Divider().overlay(palette.navigation)
-                section("Activation shortcut") {
+                Divider()
+                section("Activation shortcut", detail: model.shortcutLabel) {
                     Picker("Key", selection: settingsBinding(\.hotkey.keyCode)) {
                         ForEach(HotkeyCombination.supportedKeys, id: \.code) { key in Text(key.name).tag(key.code) }
                     }
@@ -317,30 +386,34 @@ private struct TranscriptionMemoryView: View {
                         modifier("Option", .option)
                         modifier("Control", .control)
                     }
-                    Text("\(model.shortcutLabel) · press once to start, again to stop")
+                    .frame(maxWidth: 300)
+                    Text("Press once to start, again to stop.")
                         .font(.caption).foregroundStyle(palette.secondary)
                 }
-                Divider().overlay(palette.navigation)
+                Divider()
                 section("Text delivery") {
                     Toggle("Insert at cursor when dictation stops", isOn: settingsBinding(\.automaticInsertion))
-                        .toggleStyle(.checkbox)
-                    Text("Accessibility: \(model.permissions.accessibilityGranted ? "Allowed" : "Needed for cursor insertion")")
-                        .font(.caption).foregroundStyle(palette.secondary)
+                        .toggleStyle(.switch).controlSize(.small)
+                    Label(model.permissions.accessibilityGranted ? "Accessibility allowed" : "Accessibility needed for cursor insertion",
+                          systemImage: model.permissions.accessibilityGranted ? "checkmark.circle" : "accessibility")
+                        .font(.caption)
+                        .foregroundStyle(model.permissions.accessibilityGranted ? palette.teal : palette.secondary)
                     Text("Paste temporarily uses the clipboard and restores it only if nothing else was copied. If insertion fails, use Review or Copy.")
                         .font(.caption).foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true)
                     if model.settings.automaticInsertion && !model.permissions.accessibilityGranted {
                         Button("Enable cursor insertion…") { model.permissions.openAccessibilitySettings() }
                     }
                 }
-                Divider().overlay(palette.navigation)
+                Divider()
                 section("Permissions") {
-                    Text("Microphone: \(model.permissions.microphoneStatus)")
+                    Label("Microphone: \(model.permissions.microphoneStatus)", systemImage: "mic")
                     HStack {
                         Button("Microphone settings…") { model.permissions.openMicrophoneSettings() }
                         Button("Refresh") { model.refreshPermissions() }
                     }
                     .controlSize(.small)
                 }
+                Divider()
                 DisclosureGroup("Recording limits", isExpanded: $advanced) {
                     VStack(alignment: .leading, spacing: 10) {
                         Picker("Automatic stop", selection: settingsBinding(\.maximumDuration)) {
@@ -357,11 +430,15 @@ private struct TranscriptionMemoryView: View {
                     }
                     .padding(.top, 8)
                 }
+                .font(.system(size: 15, weight: .semibold))
                 if let notice = model.notice {
                     Label(notice, systemImage: "exclamationmark.triangle").foregroundStyle(palette.copper)
                 }
             }
-            .font(.system(size: 12)).padding(26).frame(maxWidth: .infinity, alignment: .leading)
+            .font(.system(size: 13))
+            .frame(maxWidth: 540, alignment: .leading)
+            .padding(.horizontal, 22).padding(.vertical, 20)
+            .frame(maxWidth: .infinity)
             .disabled(model.coordinator.phase.isActive)
         }
         .onAppear { engineDetails = !model.engineReady }
@@ -369,9 +446,20 @@ private struct TranscriptionMemoryView: View {
         .onChange(of: model.checkingEngine) { _, checking in if !checking && !model.engineReady { engineDetails = true } }
     }
 
-    private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Content: View>(_ title: String, detail: String? = nil,
+                                        @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text(title).font(.system(size: 12, weight: .semibold))
+            HStack {
+                Text(title).font(.system(size: 15, weight: .semibold))
+                    .accessibilityAddTraits(.isHeader)
+                if let detail {
+                    Spacer()
+                    Text(detail).font(.caption.weight(.medium)).foregroundStyle(palette.teal)
+                        .padding(.horizontal, 8).padding(.vertical, 4)
+                        .background(palette.seaGlass, in: Capsule())
+                        .accessibilityLabel("Current shortcut: \(detail)")
+                }
+            }
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)

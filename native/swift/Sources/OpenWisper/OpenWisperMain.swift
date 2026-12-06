@@ -145,7 +145,9 @@ import WisperPlatform
                 feedback: feedback,
                 setupRequired: false, stop: {}, cancel: {}, review: {}, copy: {}, dismiss: {}))
             : AnyView(MainView(model: model, session: session,
-                previewMemory: memory ? TranscriptionMemory(peakResidentBytes: 128 * 1_024 * 1_024) : nil))
+                previewMemory: memory ? TranscriptionMemory(peakResidentBytes: 128 * 1_024 * 1_024) : nil,
+                // AppKit bitmap caching cannot composite live glass layers.
+                useLiveWindowEffects: false))
         let view = NSHostingView(rootView: content)
         view.frame = NSRect(origin: .zero, size: size)
         window.contentView = view

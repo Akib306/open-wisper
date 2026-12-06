@@ -53,7 +53,7 @@ The Ready and Review screens keep **Transcription peak** visible in a footer, in
 
 The reading survives dismissing a transcript and starting or cancelling another recording. It is replaced when another engine run returns successfully; unavailable measurements are explicitly labeled. Failed/cancelled engine runs leave the previous reading intact. The value stays in memory only and resets when the app quits. The info button explains its scope.
 
-The current design calls for a solid petrol pill and solid Pebble surfaces, including the transcript, in both appearances.
+The recording pill and transcript use solid surfaces. The window navigation and Ready shortcut use Liquid Glass on macOS 26 and newer when built with the macOS 26 SDK, with a frosted material fallback on earlier versions.
 
 Account login/MFA prompts: **zero**. macOS may request Touch ID or a password when changing Accessibility settings; this is not automatically repeated. A fresh packaged app needs microphone access and one Accessibility setup flow for cursor insertion; review-only mode needs no Accessibility access. The Carbon shortcut does not request Input Monitoring. No AppleScript Automation, Screen Recording, cloud account, API key, or subscription is required. The development bundle uses ad-hoc signing: its designated requirement is tied to the executable hash, so rebuilding can require renewed Accessibility approval. A stable bundle ID alone does not guarantee permission continuity; validate it after an update.
 
