@@ -28,12 +28,10 @@ start a microphone. Native bindings are compiled and linked by these tests.
 Live device, permission, editor and packaged-app acceptance is still required.
 
 Pinned dependencies are `coreaudio-sys 0.2.18`, `rtrb 0.3.2`, `rubato 0.16.2`,
-`objc2 0.6.3`, `objc2-foundation 0.3.2`, and `block2 0.6.2`. The package lockfile
-records transitive resolution for standalone validation; the later application
-workspace must retain its own authoritative lockfile. Versions and signatures
+`objc2 0.6.3`, `objc2-foundation 0.3.2`, `objc2-app-kit 0.3.2`, and `block2 0.6.2`. The authoritative `native/rust/Cargo.lock` records the workspace resolution. Versions and signatures
 were checked against their published docs/source and the installed Apple SDK.
 `coreaudio-sys` generates SDK bindings through bindgen/libclang at build time.
-Only Foundation NSString/NSURL features are requested directly.
+Foundation NSString/NSURL and the AppKit pasteboard/provider features are requested directly.
 
 Capture directly owns an AUHAL Audio Unit rather than CPAL: source inspection
 identified a listener retain cycle in CPAL 0.15.3, and callback buffer resizing in
@@ -71,10 +69,14 @@ keep shortcuts and target snapshots on that thread. No app activation is done.
    registering the same shortcut.
 6. Associate a new `DeliveryCancellation` and the non-cloneable target snapshot
    with each session. After the coordinator consumes its exactly-once delivery
-   authorization, invoke `replace_selected_text` on the main thread. It consumes
-   the snapshot and makes at most one AX write. Any Review outcome persists the
-   transcript for explicit review/Copy; do not retry, paste, activate a target, or
-   synthesize Return. `InsertionRequested` is not verified insertion.
+   authorization, invoke `deliver` on the main thread. It consumes the snapshot
+   and selects one native AX request or guarded Paste. Poll a pending delivery
+   from the main-loop timer; Drop/Cancel settles its owned clipboard without a
+   second input request. Any Review outcome preserves the transcript for explicit
+   Copy. Never activate a target, retry ambiguity, or synthesize Return.
+   `InsertionRequested` is not verified insertion. During explicit recording,
+   `prepare_from_user_action` can request Electron's assistive metadata handshake;
+   it is not a permission prompt or target snapshot.
 7. Serialize Cancel/quit and delivery on the same main-thread coordinator. Cancel
    delivery before invalidating/dropping the snapshot, cancel a pending permission
    request, and consume the capture session with `cancel()`. A cloned delivery
@@ -116,6 +118,10 @@ GlobalHotkey::take_pressed(&mut self) -> bool
 
 delivery::TargetSnapshot::at_stop(&MainThread) -> Result<TargetSnapshot, ReviewReason>
 TargetSnapshot::replace_selected_text(self, &str, &DeliveryCancellation) -> DeliveryOutcome
+TargetSnapshot::deliver(self, &str, &DeliveryCancellation) -> DeliveryStart
+DeliveryStart::{Complete(DeliveryOutcome), Pending(PendingDelivery)}
+PendingDelivery::poll(&mut self) -> Option<DeliveryOutcome>
+delivery::prepare_from_user_action(&MainThread)
 delivery::DeliveryCancellation::default() -> DeliveryCancellation
 DeliveryCancellation::cancel(&self)
 DeliveryCancellation::is_cancelled(&self) -> bool
@@ -179,28 +185,49 @@ cycle/depth bound, and each AX element receives a 50 ms messaging timeout.
 An ancestry scan fails closed after a 350 ms elapsed budget (checked between
 nodes); total synchronous latency can still include several native queries/timeouts.
 
-Only AXTextField/AXTextArea with writable AXSelectedText and known nonsecure
-ancestry are eligible. Missing role/non-root-subrole/parent/selection/process identity,
-disabled fields, secure ancestors, changed process start identity, changed focus,
-role or selection fail closed. Revalidation repeats the snapshot and checks
-identity, element equality and selection before one AX write. A final global
-focus check is required even when initial resolution used app-local focus.
-An ambiguous AX error never triggers a retry. Native AX has no atomic
-compare-and-set primitive: these guards are best-effort preconditions, not a
-universal guarantee against another process changing focus during the IPC.
+Only enabled, editable AXTextField/AXTextArea with known nonsecure ancestry and a
+selection range are eligible. Editability may be established by selected-text
+support, settable value metadata or AXEditable; the value itself is never read
+or written. Missing role/non-root-subrole/parent/selection/process identity,
+secure keyboard input/ancestors, known terminals, changed focus/role/selection or
+process identity fail closed. Revalidation checks the original element and all
+metadata, followed by a final global focus/selection check before input.
 
-Any AXWebArea ancestry is Review/Copy only, even if AXSelectedText is writable.
-Safe automatic Paste is **unsupported**: no lazy provider, clipboard snapshots,
-Command-V injection, restoration, or clipboard reads exist. Explicit Copy is a
-user-authorized plain-text clipboard overwrite, limited to 1 MiB; it does not
-promise preservation of the old clipboard if setting the new item fails.
+Non-web fields with selected-text support use one AX request. Any ambiguous AX
+error ends delivery without Paste. AXWebArea descendants always route through
+Paste, including when selected-text is advertised. Other editable fields without
+selected-text support also route through Paste. The legacy native-only
+`replace_selected_text` API still refuses web content. A denied event-posting
+preflight offers Review; the adapter does not request new OS consent itself.
 
-Control text is rejected; newline/tab/carriage-return text is additionally
-rejected for terminals **and unknown applications**. Only the explicitly
-recognized native document applications TextEdit and Notes permit multiline
-replacement. This deliberately avoids maintaining an incomplete terminal deny
-list. Their live acceptance checks remain unperformed. Unsupported cases preserve
-Review/Copy, never broaden to a whole-value write or guessed destination.
+Paste snapshots at most 16 items, 32 types per item and 8 MiB total materialized
+data. Promised, unavailable or oversized representations fail before clipboard
+replacement. It stores a random Rust marker and lazily supplies transcript text;
+only a successful plain-text callback marks consumption. Marker reads never count.
+The main-thread transaction waits up to two seconds for a data request and allows
+500 ms grace after a request. Cancel or lost clipboard ownership ends that wait.
+Restoration requires the same change counter and marker before clearing/replacing
+anything. A newer user/app copy wins. Drop performs the same guarded restoration.
+A provider/clipboard manager read cannot prove editor insertion.
+
+Only one Command-V down/up pair is posted to the captured PID after final checks.
+No Return, whole-document value write, guessed focus or automatic retry exists.
+Cross-process AX/focus/clipboard operations are not atomic compare-and-set, and
+native clipboard data retrieval can invoke another app's provider synchronously.
+These are best-effort guards with native latency and race limits, not universal
+correctness/restoration guarantees.
+
+Control text is rejected. Newline/tab/carriage-return text is restricted to
+TextEdit/Notes or eligible web AXTextArea fields; unknown apps remain conservative.
+Known terminal bundles reject all automatic insertion. Actual app/editor acceptance
+remains pending. Explicit Copy is a user-authorized plain-text clipboard overwrite,
+limited to 1 MiB; it does not promise preservation if the new write fails.
+
+`OpenWisperRust --clipboard-check` exercises the real adapter only on an isolated
+named pasteboard, without general clipboard access, focused-field queries or input
+posting. It covers valid rich representations, lazy text, marker-only reads,
+newer copies, cancellation, size bounds and file promises. Unit tests cover route,
+timeout/grace and cancellation policy independently of native services.
 
 Package the app separately as `dev.akib.openwisper.rust`, with
 `NSMicrophoneUsageDescription`, appropriate hardened-runtime audio-input

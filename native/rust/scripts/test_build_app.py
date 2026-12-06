@@ -1,4 +1,5 @@
 import importlib.util
+import argparse
 from pathlib import Path
 import plistlib
 import tempfile
@@ -13,6 +14,31 @@ SPECIFICATION.loader.exec_module(BUILD)
 
 
 class PackagingSafety(unittest.TestCase):
+    def test_only_the_actual_running_bundle_blocks_replacement(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            bundle = root / "staged.app"
+            executable = bundle / "Contents/MacOS/OpenWisperRust"
+            executable.parent.mkdir(parents=True)
+            executable.write_text("staged fixture")
+            other = root / "running-app"
+            other.write_text("different fixture")
+            with patch.object(BUILD.subprocess, "run", return_value=types.SimpleNamespace(returncode=0, stdout=b"123\n")):
+                with patch.object(BUILD, "running_executable", return_value=other):
+                    BUILD.ensure_not_running(bundle)
+                with patch.object(BUILD, "running_executable", return_value=executable):
+                    with self.assertRaises(ValueError):
+                        BUILD.ensure_not_running(bundle)
+                with patch.object(BUILD, "running_executable", side_effect=ValueError("unknown")):
+                    with self.assertRaises(ValueError):
+                        BUILD.ensure_not_running(bundle)
+
+    def test_output_name_stays_inside_dist(self):
+        self.assertEqual(BUILD.bundle_name("Open Wisper Rust Next.app"), "Open Wisper Rust Next.app")
+        for name in ("../foreign.app", "/tmp/foreign.app", "nested/foreign.app", ".app", "foreign", "foreign\\name.app", "foreign\n.app"):
+            with self.assertRaises(argparse.ArgumentTypeError):
+                BUILD.bundle_name(name)
+
     def test_process_probe_fails_closed(self):
         for returncode in (0, 2, 3):
             with patch.object(BUILD.subprocess, "run", return_value=types.SimpleNamespace(returncode=returncode)):

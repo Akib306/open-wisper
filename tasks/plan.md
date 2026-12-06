@@ -28,3 +28,31 @@ The core/platform crates can be implemented concurrently. The application ticket
 - Rust tooling is absent on this machine; use a temporary Rust installation in `/tmp/open-wisper-cargo` and `/tmp/open-wisper-rustup` for validation, leaving the user's shell configuration untouched.
 - Baseline accounts/MFA: zero. The separate Rust app requires its own macOS microphone grant and Accessibility setup if insertion is enabled; ad-hoc rebuilds can require renewed consent.
 - Fail closed for unknown AX ancestry, focus, selection or process identity. Do not claim Command-V/AX success proves insertion. Explicitly document incomplete native conformance gates.
+
+
+## November 14 continuation — Rust 0.2.0
+
+The user asked to own the full continuation toward the Swift baseline rather than
+limit work to the screenshot. The requested Terra High UI/recovery and Luna High
+presentation workers failed at the ChatGPT usage limit. Only a policy draft
+survived; the main agent reviewed it and completed the bounded tickets inline.
+No provider switch or native fork was attempted.
+
+Completed source work:
+
+- Adaptive Pebble Ready/Review/Settings, native fixtures, actionable permission
+  recovery, long-text wrapping, selected navigation and coherent action states.
+- Guarded one-shot Paste with bounded/lazy/ownership-aware clipboard handling,
+  original target revalidation, terminal/secure-input blocking and no ambiguous retry.
+- Marked and locked private workspaces with bounded stale recovery after 24 hours;
+  legacy/unknown entries retained, no recursive deletion.
+- Profile chooser and cancellable verification without recording; UI duration/
+  timeout controls; last-worker elapsed time and OS-reported peak RSS.
+- Timer-driven exit wakeup; separate named bundle staging; version/changelog and
+  verification documentation. Swift and Electron remain unchanged.
+
+Validation and remaining live gates are recorded in `docs/rust-status.md`.
+Packaging creates `native/rust/dist/Open Wisper Rust Next.app` without replacing
+or launching the existing app. Account login/MFA count remains zero. Use this
+single final artifact for live acceptance; ad-hoc identity changes may require
+one renewed macOS grant. No current grant was changed in this continuation.

@@ -21,6 +21,8 @@ use std::{
 
 type NativeRef = *const c_void;
 
+pub(crate) mod paste;
+
 #[repr(C)]
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 struct Range {
@@ -118,8 +120,9 @@ pub(crate) fn open_settings(_main: &MainThread, address: &str) -> Result<(), Pla
 }
 
 pub(crate) fn copy_text(text: &str) -> Result<(), PlatformError> {
-    let pasteboard: Retained<AnyObject> =
+    let pasteboard: Option<Retained<AnyObject>> =
         unsafe { msg_send![class!(NSPasteboard), generalPasteboard] };
+    let pasteboard = pasteboard.ok_or(PlatformError::NativeFailure)?;
     let value = NSString::from_str(text);
     let kind = NSString::from_str("public.utf8-plain-text");
     unsafe {
@@ -302,6 +305,7 @@ pub(crate) struct NativeTarget {
     selection: Range,
     web: bool,
     single_line_only: bool,
+    selected_text: bool,
 }
 
 fn security(element: &OwnedRef, pid: i32) -> Result<bool, ReviewReason> {
@@ -344,7 +348,13 @@ pub(crate) fn snapshot() -> Result<NativeTarget, ReviewReason> {
     if !crate::permissions::accessibility_trusted() {
         return Err(ReviewReason::AccessibilityRequired);
     }
+    if unsafe { IsSecureEventInputEnabled() } != 0 {
+        return Err(ReviewReason::SecureField);
+    }
     let identity = frontmost().ok_or(ReviewReason::TargetUnavailable)?;
+    if delivery::terminal_bundle(&identity.bundle) {
+        return Err(ReviewReason::TerminalUnsafe);
+    }
     let system = OwnedRef::element(unsafe { AXUIElementCreateSystemWide() })
         .ok_or(ReviewReason::TargetUnavailable)?;
     let application = OwnedRef::element(unsafe { AXUIElementCreateApplication(identity.pid) })
@@ -371,15 +381,20 @@ pub(crate) fn snapshot() -> Result<NativeTarget, ReviewReason> {
             }
         })
         .ok_or(ReviewReason::NotEditable)?;
-    if element.bool_attribute("AXEnabled") != Some(true) || !element.settable("AXSelectedText") {
+    let selected_text = element.settable("AXSelectedText");
+    let editable = selected_text
+        || element.settable("AXValue")
+        || element.bool_attribute("AXEditable") == Some(true);
+    if element.bool_attribute("AXEnabled") != Some(true) || !editable {
         return Err(ReviewReason::NotEditable);
     }
     let selection = element.selection().ok_or(ReviewReason::TargetUnavailable)?;
     let web = security(&element, identity.pid)?;
-    let single_line_only = !matches!(
-        identity.bundle.as_str(),
-        "com.apple.TextEdit" | "com.apple.Notes"
-    );
+    let single_line_only = !(web && role == "AXTextArea")
+        && !matches!(
+            identity.bundle.as_str(),
+            "com.apple.TextEdit" | "com.apple.Notes"
+        );
     if frontmost().as_ref() != Some(&identity) {
         return Err(ReviewReason::TargetChanged);
     }
@@ -390,6 +405,7 @@ pub(crate) fn snapshot() -> Result<NativeTarget, ReviewReason> {
         selection,
         web,
         single_line_only,
+        selected_text,
     })
 }
 
@@ -403,35 +419,13 @@ pub(crate) fn replace_selected(
         if cancellation.is_cancelled() {
             return Err(ReviewReason::Cancelled);
         }
-        let current = snapshot()?;
-        if current.identity != target.identity
-            || current.role != target.role
-            || current.selection != target.selection
-            || current.web != target.web
-            || unsafe { CFEqual(current.element.0, target.element.0) } == 0
-        {
-            return Err(ReviewReason::TargetChanged);
+        if !target.selected_text {
+            return Err(ReviewReason::ReplacementUnavailable);
         }
-        delivery::text_policy(text, current.single_line_only, current.web)?;
+        revalidate(&target)?;
         let value = NSString::from_str(text);
         let attribute = NSString::from_str("AXSelectedText");
-        if frontmost().as_ref() != Some(&target.identity) {
-            return Err(ReviewReason::TargetChanged);
-        }
-        if target.element.selection() != Some(target.selection) {
-            return Err(ReviewReason::TargetChanged);
-        }
-        let system = OwnedRef::element(unsafe { AXUIElementCreateSystemWide() })
-            .ok_or(ReviewReason::TargetUnavailable)?;
-        let focus = system
-            .element_attribute("AXFocusedUIElement")
-            .ok_or(ReviewReason::TargetUnavailable)?;
-        if unsafe { CFEqual(focus.0, target.element.0) } == 0 {
-            return Err(ReviewReason::TargetChanged);
-        }
-        if cancellation.is_cancelled() {
-            return Err(ReviewReason::Cancelled);
-        }
+        final_focus_check(&target, cancellation)?;
         let status = unsafe {
             AXUIElementSetAttributeValue(
                 target.element.0,
@@ -451,6 +445,90 @@ pub(crate) fn replace_selected(
     }
 }
 
+pub(crate) fn prepare_target() {
+    if !crate::permissions::accessibility_trusted() {
+        return;
+    }
+    let Some(identity) = frontmost() else {
+        return;
+    };
+    let Some(application) =
+        OwnedRef::element(unsafe { AXUIElementCreateApplication(identity.pid) })
+    else {
+        return;
+    };
+    let attribute = NSString::from_str("AXManualAccessibility");
+    // Ask Electron to expose metadata during recording, before the Stop snapshot.
+    unsafe {
+        AXUIElementSetAttributeValue(
+            application.0,
+            Retained::as_ptr(&attribute).cast(),
+            kCFBooleanTrue,
+        );
+    }
+}
+
+fn revalidate(target: &NativeTarget) -> Result<(), ReviewReason> {
+    let current = snapshot()?;
+    if current.identity != target.identity
+        || current.role != target.role
+        || current.selection != target.selection
+        || current.web != target.web
+        || current.selected_text != target.selected_text
+        || unsafe { CFEqual(current.element.0, target.element.0) } == 0
+    {
+        return Err(ReviewReason::TargetChanged);
+    }
+    Ok(())
+}
+
+fn final_focus_check(
+    target: &NativeTarget,
+    cancellation: &DeliveryCancellation,
+) -> Result<(), ReviewReason> {
+    if cancellation.is_cancelled() {
+        return Err(ReviewReason::Cancelled);
+    }
+    if !crate::permissions::accessibility_trusted() {
+        return Err(ReviewReason::AccessibilityRequired);
+    }
+    if unsafe { IsSecureEventInputEnabled() } != 0 {
+        return Err(ReviewReason::SecureField);
+    }
+    let system = OwnedRef::element(unsafe { AXUIElementCreateSystemWide() })
+        .ok_or(ReviewReason::TargetUnavailable)?;
+    let focus = system
+        .element_attribute("AXFocusedUIElement")
+        .ok_or(ReviewReason::TargetUnavailable)?;
+    if frontmost().as_ref() != Some(&target.identity)
+        || target.element.selection() != Some(target.selection)
+        || unsafe { CFEqual(focus.0, target.element.0) } == 0
+    {
+        return Err(ReviewReason::TargetChanged);
+    }
+    if cancellation.is_cancelled() {
+        return Err(ReviewReason::Cancelled);
+    }
+    Ok(())
+}
+
+pub(crate) fn deliver(
+    target: NativeTarget,
+    text: &str,
+    cancellation: &DeliveryCancellation,
+    main: MainThread,
+) -> delivery::DeliveryStart {
+    if delivery::route(target.web, target.selected_text) == delivery::Route::Native {
+        return delivery::DeliveryStart::Complete(replace_selected(target, text, cancellation));
+    }
+    match paste::PasteTransaction::start(target, text, cancellation) {
+        Ok(native) => {
+            delivery::DeliveryStart::Pending(delivery::PendingDelivery::from_native(native, main))
+        }
+        Err(reason) => delivery::DeliveryStart::Complete(DeliveryOutcome::Review(reason)),
+    }
+}
+
 #[repr(C)]
 struct EventType {
     class: u32,
@@ -467,6 +545,7 @@ type Handler = unsafe extern "C" fn(EventRef, EventRef, *mut c_void) -> i32;
 
 #[link(name = "Carbon", kind = "framework")]
 extern "C" {
+    fn IsSecureEventInputEnabled() -> u8;
     fn GetApplicationEventTarget() -> EventRef;
     fn InstallEventHandler(
         target: EventRef,

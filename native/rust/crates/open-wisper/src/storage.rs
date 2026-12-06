@@ -103,6 +103,7 @@ mod tests {
         assert!(moved.join("audio.wav").is_file());
         drop(workspace);
         fs::remove_file(moved.join("audio.wav")).unwrap();
+        fs::remove_file(moved.join(".owner")).unwrap();
         fs::remove_dir(moved).unwrap();
         fs::remove_dir(root).unwrap();
     }

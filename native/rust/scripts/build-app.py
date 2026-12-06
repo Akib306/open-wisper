@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Stage, validate and ad-hoc sign the independent Rust app using cached models."""
 import argparse
+import ctypes
 import importlib.util
 import json
 import os
@@ -23,10 +24,36 @@ def run(*arguments, **options):
     return subprocess.run([str(argument) for argument in arguments], check=True, **options)
 
 
-def ensure_not_running():
+def running_executable(pid):
+    library = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+    library.proc_pidpath.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_uint32]
+    library.proc_pidpath.restype = ctypes.c_int
+    buffer = ctypes.create_string_buffer(4096)
+    if library.proc_pidpath(pid, buffer, len(buffer)) <= 0:
+        raise ValueError("Could not establish the running Rust executable path.")
+    return Path(os.fsdecode(buffer.value)).resolve(strict=True)
+
+
+def ensure_not_running(bundle=None):
     result = subprocess.run(["pgrep", "-x", "OpenWisperRust"], capture_output=True)
-    if result.returncode != 1:
-        raise ValueError("Refusing to replace a running Rust app (or process state could not be checked). Quit it first.")
+    if result.returncode == 1:
+        return
+    if result.returncode != 0 or bundle is None:
+        raise ValueError("Refusing replacement: Rust process state could not be cleared.")
+    lines = result.stdout.splitlines()
+    if not lines or len(lines) > 1024:
+        raise ValueError("Rust process inventory is unavailable or exceeds its bound.")
+    executable = bundle / "Contents/MacOS/OpenWisperRust"
+    for line in lines:
+        pid = int(line)
+        if pid <= 0 or executable.samefile(running_executable(pid)):
+            raise ValueError("Refusing to replace this running Rust bundle. Quit that copy first.")
+
+
+def bundle_name(value):
+    if not value.endswith(".app") or value.startswith(".") or Path(value).name != value or "\\" in value or any(ord(character) < 32 for character in value):
+        raise argparse.ArgumentTypeError("Choose a single .app filename inside native/rust/dist.")
+    return value
 
 
 def owned_bundle(path):
@@ -72,19 +99,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--profile", type=Path, default=ROOT / "tools/engine/runtime/manifest.json")
     parser.add_argument("--cache", type=Path, default=ROOT / "tools/engine/runtime/models")
+    parser.add_argument("--output-name", type=bundle_name, default="Open Wisper Rust.app", help="Stage a separate bundle in dist without replacing the running app.")
     arguments = parser.parse_args()
     if sys.platform != "darwin":
         raise ValueError("Packaging requires macOS, the SDK, codesign and a Rust toolchain.")
-    ensure_not_running()
     destination_root = NATIVE / "dist"
     if destination_root.is_symlink():
         raise ValueError("Refusing a symlinked dist directory.")
     destination_root.mkdir(mode=0o700, exist_ok=True)
     if destination_root.stat().st_uid != os.getuid():
         raise ValueError("dist is not owned by this user.")
-    destination = destination_root / "Open Wisper Rust.app"
+    destination = destination_root / arguments.output_name
     if destination.exists() or destination.is_symlink():
         owned_bundle(destination)
+        ensure_not_running(destination)
     specification = importlib.util.spec_from_file_location("package_models", ROOT / "tools/engine/package_models.py")
     sys.path.insert(0, str(ROOT / "tools/engine"))
     packager = importlib.util.module_from_spec(specification)
@@ -95,7 +123,7 @@ def main():
             raise ValueError(f"Verified cached {name} is required. This script never downloads models.")
     environment = os.environ.copy()
     environment["MACOSX_DEPLOYMENT_TARGET"] = "14.0"
-    run("cargo", "build", "--locked", "--release", "--workspace", "--manifest-path", NATIVE / "Cargo.toml", env=environment)
+    run("cargo", "build", "--locked", "--offline", "--release", "--workspace", "--manifest-path", NATIVE / "Cargo.toml", env=environment)
     with tempfile.TemporaryDirectory(prefix=".rust-stage-", dir=destination_root) as temporary:
         stage = Path(temporary) / destination.name
         contents = stage / "Contents"
@@ -117,9 +145,9 @@ def main():
         run(executable, "--self-check")
         for name in packager.MODELS:
             run(executable, "--check-profile", "--profile", resources / f"engine-profile-{name}.json")
-        ensure_not_running()
         if destination.exists() or destination.is_symlink():
             owned_bundle(destination)
+            ensure_not_running(destination)
             backup = Path(temporary) / "previous.app"
             destination.rename(backup)
             try:

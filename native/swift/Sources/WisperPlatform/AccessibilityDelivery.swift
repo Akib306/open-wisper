@@ -144,7 +144,13 @@ struct FocusedTextTarget {
         AXUIElementSetMessagingTimeout(application, 0.25)
         // Electron's documented assistive-technology handshake. Ask at Start so
         // its renderer can prepare focus/selection metadata before Stop.
-        _ = AXUIElementSetAttributeValue(application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        let status = AXUIElementSetAttributeValue(application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        if status == .attributeUnsupported {
+            // Chrome activates its native accessibility tree when assistive
+            // technology reads the application role. Focus queries alone may
+            // keep returning no value until the renderer exposes the field.
+            _ = stringAttribute(application, kAXRoleAttribute)
+        }
     }
 
     func replaceSelection(_ text: String, in target: FocusedTextTarget) -> AXError {

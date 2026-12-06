@@ -41,6 +41,9 @@ pub enum ProcessError {
 pub struct Transcription {
     pub text: String,
     pub elapsed: Duration,
+    /// OS-reported worker maximum resident memory, excluding the GUI. macOS
+    /// reports bytes; Linux reports KiB. This is not physical footprint.
+    pub peak_rss_bytes: Option<u64>,
 }
 
 pub fn transcribe(
@@ -133,6 +136,7 @@ fn run(
     let mut error_bytes = Vec::new();
     let mut open = [true, true];
     let mut status = None;
+    let mut peak_rss_bytes = None;
     let mut failure = None;
     let mut termination = None;
     loop {
@@ -196,14 +200,17 @@ fn run(
             }
         }
         if status.is_none() {
-            match child.try_wait() {
+            match poll_exit(group) {
                 Ok(value) => {
                     if value.is_some() && failure.is_none() {
                         unsafe {
                             libc::kill(-group, libc::SIGKILL);
                         }
                     }
-                    status = value;
+                    if let Some((exit, peak)) = value {
+                        status = Some(exit);
+                        peak_rss_bytes = peak;
+                    }
                 }
                 Err(_) => {
                     if failure.is_none() {
@@ -234,10 +241,35 @@ fn run(
             return Ok(Transcription {
                 text,
                 elapsed: start.elapsed(),
+                peak_rss_bytes,
             });
         }
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+fn poll_exit(pid: libc::pid_t) -> io::Result<Option<(std::process::ExitStatus, Option<u64>)>> {
+    let mut status = 0;
+    let mut usage = std::mem::MaybeUninit::<libc::rusage>::zeroed();
+    let result = unsafe { libc::wait4(pid, &mut status, libc::WNOHANG, usage.as_mut_ptr()) };
+    if result == 0 {
+        return Ok(None);
+    }
+    if result < 0 {
+        let error = io::Error::last_os_error();
+        return if error.kind() == io::ErrorKind::Interrupted {
+            Ok(None)
+        } else {
+            Err(error)
+        };
+    }
+    let usage = unsafe { usage.assume_init() };
+    let peak = u64::try_from(usage.ru_maxrss)
+        .ok()
+        .filter(|value| *value > 0);
+    #[cfg(not(target_os = "macos"))]
+    let peak = peak.and_then(|value| value.checked_mul(1024));
+    Ok(Some((std::process::ExitStatus::from_raw(status), peak)))
 }
 
 #[cfg(test)]
@@ -274,6 +306,19 @@ mod tests {
             run(shell("exit 0"), &cancel, Duration::from_secs(5)),
             Err(ProcessError::EmptyOutput)
         ));
+    }
+
+    #[test]
+    fn completed_worker_reports_time_and_own_peak_rss() {
+        let result = run(
+            shell("printf synthetic"),
+            &Cancellation::new(),
+            Duration::from_secs(5),
+        )
+        .unwrap();
+        assert_eq!(result.text, "synthetic");
+        assert!(!result.elapsed.is_zero());
+        assert!(result.peak_rss_bytes.is_some_and(|bytes| bytes > 0));
     }
     #[test]
     fn timeout_and_cancellation_terminate_workers() {

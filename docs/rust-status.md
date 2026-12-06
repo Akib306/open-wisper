@@ -2,7 +2,14 @@
 
 Date: November 14, 2026. This is an independent implementation under
 [`native/rust`](../native/rust/README.md), not a Swift wrapper or WebView. It is a
-developer preview, not a conformance-certified replacement for the Swift release.
+developer preview **0.2.0/build 2**, not a conformance-certified replacement for
+the Swift release. See the [Rust changelog](../native/rust/CHANGELOG.md).
+
+Staged artifact: `native/rust/dist/Open Wisper Rust Next.app`, bundle identity
+`dev.akib.openwisper.rust`, version 0.2.0/build 2. Main executable SHA-256:
+`a59494419b613c3c93d2e70a85c96bbece70adcd6dc2d2fa7e5c1dde0b1e5912`.
+The final packaged executable passed both native CLI checks below. The previously
+running Rust app was preserved; this artifact was not launched in normal app mode.
 
 ## Implemented
 
@@ -15,8 +22,14 @@ developer preview, not a conformance-certified replacement for the Swift release
   direct-argv bounded process supervision, deadlines and TERM/KILL/reaping.
 - Strict pinned engine profiles and artifact hashes; bundled `base.en` default,
   `tiny.en-q5_1` and `small.en`, with explicit custom-profile support.
-- Focus/process/selection/security-checked native selected-text delivery and
-  explicit Review/Copy. Successful AX requests are not called verified insertion.
+- Focus/process/selection/security-checked native selected-text delivery, guarded
+  browser/unsupported-selection Paste, and explicit Review/Copy. AX/Paste requests
+  are not called verified insertion; ambiguous native results never retry.
+- Adaptive light/dark Pebble UI, selected navigation, wrapping long transcripts,
+  direct Accessibility recovery and permission refresh preserving unsaved forms.
+- Native profile chooser, worker-based verification without recording, recording
+  and inference limit controls, and correctly labeled worker time/peak RSS.
+- Marked, lifetime-locked private workspaces and bounded owned stale recovery.
 - Atomic settings, transactional registered shortcuts, private owned WAV sessions,
   a lifetime instance lock and separate `dev.akib.openwisper.rust` identity.
 - Cached-model packaging, nested-worker digest verification, third-party notices
@@ -26,10 +39,19 @@ developer preview, not a conformance-certified replacement for the Swift release
 
 On Apple Silicon, Rust 1.100.0, with `MACOSX_DEPLOYMENT_TARGET=14.0`:
 
-- `cargo test --locked --workspace`: **26 passed** (7 core, 14 platform, 5 app).
+- `cargo test --locked --workspace`: **40 passed** (13 core, 17 platform, 10 app).
 - `cargo fmt --all --check`: passed.
 - `cargo clippy --locked --workspace --all-targets -- -D warnings`: passed.
-- Packaging safety tests: **2 passed**.
+- Packaging safety tests: **4 passed**.
+- `--ui-check`: **48 synthetic cases passed** (eight states × two appearances ×
+  three sizes), including long-text scroll range, action state and timed app-loop
+  exit. Actual offscreen native PNGs were inspected in two bounded rounds.
+- `--clipboard-check`: passed using only an isolated named pasteboard, covering
+  lazy text supply, marker reads, valid rich restoration, newer-copy preservation,
+  cancellation, oversized data and file promises. The malformed initial RTF
+  fixture was correctly refused and then replaced with valid synthetic RTF.
+- Mutation check: removing browser routing to Paste made the targeted regression
+  fail; the mutation was restored before all final validation.
 - Release build, content-free CLI self-check, source-profile validation and all
   three packaged engine/model profile checks passed during implementation.
 - Packaged plist and strict/deep code-signature checks passed during implementation;
@@ -37,8 +59,11 @@ On Apple Silicon, Rust 1.100.0, with `MACOSX_DEPLOYMENT_TARGET=14.0`:
 
 The main agent independently reran tests, formatting, lint, release build, source
 profile validation and packaging checks before handoff.
-Tests compile/link native frameworks but never register a live shortcut, request
-permissions, start the microphone, inspect actual editor contents or inject input.
+Unit tests compile/link native frameworks. The separate native checks create
+synthetic views and a named scratch pasteboard. None registers a live shortcut,
+requests permissions, starts the microphone, inspects real editor contents, uses
+the general clipboard or injects input. The named-pasteboard check required a
+sandbox exception for local pasteboard IPC; it required no login or OS grant.
 No Rust-versus-Swift accuracy, memory, latency or performance result is claimed.
 
 ## Independent review follow-up
@@ -55,21 +80,30 @@ No Rust-versus-Swift accuracy, memory, latency or performance result is claimed.
   two output samples of their expected positions, including immediately before
   Stop. Existing final-partial-buffer, anti-aliasing and duration tests also pass;
   no speculative filter-delay adjustment was made.
-- Timer-driven application-loop exit and native teardown still need live testing;
-  source inspection alone does not certify them.
+- Cancelled/stale worker completion now unlocks existing controls without reopening
+  a hidden indicator. Settings actions also follow the shared busy state.
+- Timer-driven app-loop exit now posts an event after Stop and passed a native
+  synthetic run-loop check. Real capture/worker teardown still needs live testing.
+- The requested Terra High UI/recovery and Luna High policy delegates failed at
+  the ChatGPT usage limit. Only the policy draft remained; the main agent reviewed
+  it and completed implementation/verification inline under the skill fallback.
+  No provider switching or native-agent retry was used.
 
 ## Known deviations from the target contract
 
-- **Automatic browser Paste is not implemented.** Web/AXWebArea targets fall back
-  to Review/Copy, never an unvalidated selected-text write. Native unsupported,
-  secure, changed or unknown targets also fall back. Automatic multiline delivery
-  is restricted conservatively; see the platform guide for policy.
-- **Automatic crash-audio recovery is not implemented.** Normal exit/cancel removes
-  only verified owned files. A force-kill/crash can leave private session audio;
-  startup reports leftovers without reading or recursively deleting them. Stop
-  the Rust app and manually inspect/remove only interrupted Rust session folders.
+- Guarded Paste is implemented but has not been accepted against real native,
+  browser/contenteditable or Electron editor fields. Conservative metadata checks
+  still reject missing/unknown ancestry, selection or process information.
+  Multiline delivery is limited to recognized native document apps or eligible
+  web text areas; known terminals reject all automatic insertion.
+- Safe crash recovery applies only to new marked workspaces older than one day.
+  Legacy/unmarked, fresh, active and unknown entries remain private; entries with
+  invalid ownership, permissions, markers or file shape are retained for inspection; no recursive deletion or secure-erasure claim is made.
 - There is no persistent transcript history, updater, notarized Rust download,
-  measured resource dashboard or supported Windows/Linux native application.
+  GUI/worker resource dashboard, or supported Windows/Linux native application.
+  Worker peak RSS is available; comparative resource/performance evidence is not.
+- This continuation stages a separate `Open Wisper Rust Next.app`; it does not
+  overwrite, install, launch, quit, or change permissions for the user's current app.
 
 ## Pending manual release gates
 
@@ -78,7 +112,7 @@ No Rust-versus-Swift accuracy, memory, latency or performance result is claimed.
 - [ ] Real capture, five-minute automatic Stop, overflow/device changes and teardown.
 - [ ] End-to-end offline dictation with original or consented synthetic fixtures.
 - [ ] Stop/Cancel first-click focus, no activation on completion, display/Dock/fullscreen placement.
-- [ ] Long transcript/settings scrolling, resizing, VoiceOver, contrast and dark appearance.
+- [ ] Interactive resizing/settings scrolling, VoiceOver, keyboard navigation and live appearance changes. Synthetic long-text/light/dark checks passed.
 - [ ] Native editor, terminal, browser, secure-field and changed-selection/focus matrix.
 - [ ] No wrong-target insertion, duplicate delivery, submission or post-cancel input.
 - [ ] Quit/timeout/forced worker termination with real inference and owned-file cleanup.

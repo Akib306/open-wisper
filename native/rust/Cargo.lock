@@ -276,8 +276,9 @@ dependencies = [
 
 [[package]]
 name = "open-wisper"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
+ "block2",
  "libc",
  "objc2",
  "objc2-app-kit",
@@ -478,6 +479,7 @@ dependencies = [
  "block2",
  "coreaudio-sys",
  "objc2",
+ "objc2-app-kit",
  "objc2-foundation",
  "rtrb",
  "rubato",

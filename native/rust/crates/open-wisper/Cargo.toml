@@ -1,6 +1,6 @@
 [package]
 name = "open-wisper"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.85"
 
@@ -14,6 +14,7 @@ wisper-platform = { path = "../wisper-platform" }
 libc = "0.2.177"
 
 [target.'cfg(target_os = "macos")'.dependencies]
+block2 = "=0.6.2"
 objc2 = "=0.6.3"
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["std", "NSString", "NSObject", "NSGeometry"] }
 objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["std", "NSPanel", "NSButton", "NSControl", "NSView", "NSWindow", "NSResponder", "NSEvent"] }
