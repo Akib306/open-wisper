@@ -123,7 +123,7 @@ Additional synthetic states are `long-review`, `copied`, and `copy-failed`. Copy
 
 ### Bottom pill and Pebble
 
-Swift implements a single solid petrol Capsule for all visible states, centered and bounded in the usable area at `visibleFrame.minY + 28` pt, above the Dock, without notch integration. Idle launch leaves both surfaces hidden. Placement follows the display selected at activation and responds to display configuration changes. The legacy `--preview-detached` flag is accepted as a no-op. Source changes alone do not replace the installed app.
+Swift implements a single solid petrol Capsule for all visible states, centered and bounded in the usable area at `visibleFrame.minY + 28` pt, above the Dock, without notch integration. Idle launch leaves both surfaces hidden. Placement follows the display selected at activation and responds to display configuration changes. Source changes alone do not replace the installed app.
 
 Click the indicator's status to open the independent Pebble window; Review selects transcript review and setup opens Settings. Stop/Cancel accept the first click without activating the app. Closing or minimizing Pebble does not stop capture. Successful insertion briefly confirms on the indicator (an unverified Paste is labeled “Insertion requested,” not “Inserted”); recovery remains available through explicit Review/Copy. No completion opens a closed window. Both appearances use solid, high-legibility surfaces without simulated audio or spatial animation. Building source alone does not replace the installed application or renew its ad-hoc Accessibility approval; the latest installation and permission checkpoint is recorded in [Swift verification status](../../docs/swift-status.md).
 

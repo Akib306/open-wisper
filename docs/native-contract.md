@@ -9,7 +9,7 @@ Status: **v1 target contract**. The [Swift 1.0.0 candidate](releases/swift-v1.0.
 - Configurable registered combination shortcut; default `Command+Shift+Space`. Toggle recording first; hold-to-talk and Fn-only are later capabilities.
 - Local transcription after explicit engine/model provisioning. No account, service key, subscription, or runtime download required for baseline dictation.
 - Cursor insertion is the default workflow, following the user's October 31 correction. One explicit Accessibility setup enables delivery; explicit review/Copy remains available. Completion never activates the app automatically.
-- Swift bundles English `tiny.en-q5_1`, `base.en` (default), and `small.en`. For comparisons with Electron or Rust, explicitly select the same model and exact engine/profile rather than assuming both defaults match. Multilingual support is a separate tested profile.
+- Swift bundles English `tiny.en-q5_1`, `base.en` (default), and `small.en`. For Swift/Rust comparisons, explicitly select the same model and exact engine profile. Multilingual support is a separate tested profile.
 
 ## Visual direction
 
@@ -55,7 +55,7 @@ Rules:
 
 ## Audio and engine profiles
 
-Normalize to mono 16 kHz signed 16-bit little-endian PCM WAV for the baseline CLI adapter. Preserve chronological ordering, flush the final partial buffer, define clipping/downmix policy, and test duration against sample count. Use an anti-aliased converter; the MVP's linear interpolation is not the native quality reference.
+Normalize to mono 16 kHz signed 16-bit little-endian PCM WAV for the baseline CLI adapter. Preserve chronological ordering, flush the final partial buffer, define clipping/downmix policy, and test duration against sample count. Use an anti-aliased converter.
 
 Share an engine manifest containing exact source commit, executable SHA-256, model SHA-256, model license, architecture, build flags, thread count, acceleration, decoding arguments, language, and worker residency policy. A version label alone is insufficient. Baseline execution uses direct argv without a shell, bounded output, and an explicit working directory/environment.
 

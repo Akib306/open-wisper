@@ -50,7 +50,7 @@ The native Swift implementation needs microphone consent and Accessibility for
 automatic cursor insertion. It uses a Carbon hotkey and local whisper.cpp, not
 an event tap or Apple's Speech framework. It does **not** request Input Monitoring
 or Speech Recognition authorization. If those prompts appear, first identify
-whether the Electron app, another app copy, or the terminal is asking; do not
+whether another app copy or the terminal is asking; do not
 grant extra permissions as a workaround. Review-only dictation does not need
 Accessibility. These findings are specific to the native Swift app.
 

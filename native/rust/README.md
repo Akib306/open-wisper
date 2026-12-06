@@ -1,9 +1,8 @@
 # Open Wisper Rust
 
 Independent native **macOS 14+** menu-bar dictation application. Rust owns AppKit,
-capture, orchestration and process supervision; neither Swift nor Electron is
-built or run. Apple Silicon is the verified build target, not a claim of tested
-minimum-OS or Intel compatibility. The separate identity is
+capture, orchestration and process supervision. The verified build target is
+Apple Silicon. The separate identity is
 `dev.akib.openwisper.rust`. Current developer preview: **0.2.0, build 2**; see
 [changes](CHANGELOG.md).
 
@@ -21,25 +20,16 @@ python3 scripts/test_build_app.py
 target/release/OpenWisperRust --self-check
 target/release/OpenWisperRust --ui-check
 target/release/OpenWisperRust --clipboard-check
-target/release/OpenWisperRust --check-profile --profile ../../tools/engine/runtime/manifest-tiny.en-q5_1.json
+target/release/OpenWisperRust --check-profile --profile ../../tools/engine/runtime/manifest.json
 python3 scripts/build-app.py
-```
-
-The temporary toolchain used during development, **not a required change to your
-shell configuration**, can be selected for the same commands:
-
-```sh
-export PATH=/tmp/open-wisper-cargo/bin:$PATH
-export CARGO_HOME=/tmp/open-wisper-cargo
-export RUSTUP_HOME=/tmp/open-wisper-rustup
-export MACOSX_DEPLOYMENT_TARGET=14.0
 ```
 
 The packager performs the release build itself; no separate build command is
 needed when all you want is an app. It requires the already provisioned pinned
 engine profile and **all three verified model caches**, defaulting to
 `tools/engine/runtime/manifest.json` and `tools/engine/runtime/models` at repository
-root. `--profile PATH` and `--cache DIRECTORY` override those inputs. Missing or
+root. See [shared engine provisioning](../../tools/engine/README.md) for setup.
+`--profile PATH` and `--cache DIRECTORY` override those inputs. Missing or
 tampered caches fail without downloading anything. It reuses
 `tools/engine/package_models.py`, signs the nested worker before recording its
 digest, includes engine/model notices and dependency license texts, signs the app

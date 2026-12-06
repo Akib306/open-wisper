@@ -49,4 +49,3 @@ The prototype's 248 px recording indicator and 296 px Pebble width are design pr
 - Swift and Rust implement the same interaction contract with different recording-indicator silhouettes and placement. Neither native application requires the other application's runtime.
 - The accepted reference is [the variant-aware prototype](../ui-concepts/bridge-pebble.html); [DESIGN.md](../../DESIGN.md) records the current target. The earlier galleries remain historical alternatives, not approved alternatives.
 - This decision and its prototype do not modify Swift runtime behavior, create a Rust implementation, validate microphone or Accessibility permissions, or establish safe native focus behavior. Native implementation and conformance testing are separate work.
-- The Electron MVP retains its separate existing UI.

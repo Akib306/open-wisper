@@ -47,7 +47,7 @@ These are ordered slices, not a promise that untested APIs or proposed crates al
 
 ## Unresolved evidence to carry forward
 
-The [Swift release record](releases/swift-v1.0.0.md#final-live-acceptance) lists the remaining microphone/device, live cross-app delivery, clipboard-manager, display/full-screen, VoiceOver, shortcut-conflict, minimum-OS and Intel checks. The user's intermittent Copy fallback has not been reproduced; a ready/granted diagnostic is not successful insertion. Do not relax security/focus checks or claim that a Rust rewrite fixes it without a controlled reproduction.
+The [Swift release record](releases/swift-v1.0.0.md#final-live-acceptance) lists the remaining microphone/device, live cross-app delivery, clipboard-manager, display/full-screen, VoiceOver, shortcut-conflict, minimum-OS and Intel checks. Swift rc.3 [fixed a reproduced Chrome Copy fallback](releases/swift-v1.0.0.md#current-candidate--december-6-2026). The Rust delivery path still needs its own controlled Chrome test.
 
 Zero wrong-target insertions, duplicates, and unintended submissions in the declared suite remain release gates for both tracks. Known terminals and secure/unknown contexts must fail closed. Snapshot at Stop, never silently target the current app after inference, never write a whole document value, never synthesize Return, and never retry an ambiguous delivery.
 

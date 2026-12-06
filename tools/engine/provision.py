@@ -13,6 +13,7 @@ import tempfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[2]
+RUNTIME = ROOT / "tools/engine/runtime"
 COMMIT = "a91dd3be72f70dd1b3cb6e252f35fa17b93f596c"
 VERSION = "v1.8.1"
 MODEL = "small.en"
@@ -87,8 +88,11 @@ def prepare_build(source):
                    + [f"-D{k}={v}" for k, v in sorted(FLAGS.items())], check=True)
     subprocess.run(["cmake", "--build", str(source / "build"), "--config", "Release", "--target", "whisper-cli",
                     "-j", str(min(os.cpu_count() or 4, 8))], check=True)
-    model = source / "models" / f"ggml-{MODEL}.bin"
+
+
+def download_model_if_missing(model):
     if not model.exists():
+        model.parent.mkdir(parents=True, exist_ok=True)
         fd, temporary = tempfile.mkstemp(prefix=".model-", dir=model.parent)
         try:
             with os.fdopen(fd, "wb") as output, urllib.request.urlopen(
@@ -99,22 +103,23 @@ def prepare_build(source):
         finally:
             if os.path.exists(temporary):
                 os.unlink(temporary)
-    return source / "build/bin/whisper-cli", model
 
 
-def make_profile(source, executable, model, threads):
+def make_profile(source, model, threads):
     require(source.is_dir(), "No existing whisper.cpp checkout. Run with --build, or use --import-profile for an offline manifest.")
     require(run("git", "rev-parse", "HEAD", cwd=source) == COMMIT, "Source checkout does not match the pinned v1.8.1 commit.")
     require(not run("git", "status", "--porcelain", "--untracked-files=no", cwd=source), "Engine checkout has tracked changes.")
     cache_path = source / "build/CMakeCache.txt"
+    require(cache_path.is_file(), "No existing engine build. Run with --build, or use --import-profile for an offline manifest.")
     cache = {}
     for line in cache_path.read_text().splitlines():
         match = re.fullmatch(r"([A-Za-z0-9_]+):[^=]+=(.*)", line)
         if match:
             cache[match[1]] = match[2]
     require(all(cache.get(k) == v for k, v in FLAGS.items()), "The engine's build flags differ from the CPU baseline. Use a separately reviewed profile or run --build.")
+    executable = source / "build/bin/whisper-cli"
     require(executable.is_file() and os.access(executable, os.X_OK), "The whisper-cli executable is missing or not executable.")
-    require(digest(executable) == digest(source / "build/bin/whisper-cli"), "Runtime executable does not match the recorded source build output.")
+    require(model.is_file(), f"The {MODEL} model is missing. Run with --build to download it.")
     require(digest(model) == MODEL_SHA256, f"The model does not match the {MODEL} reference digest.")
     architecture = run("/usr/bin/lipo", "-archs", str(executable))
     require(architecture in ("arm64", "x86_64") and architecture == platform.machine(), "Engine must be a thin executable for this Mac's architecture.")
@@ -140,7 +145,7 @@ def main():
     parser.add_argument("--build", action="store_true", help="Build the pinned source; downloads only missing source/model files.")
     parser.add_argument("--source", type=Path, help="Existing pinned source checkout.")
     parser.add_argument("--import-profile", type=Path, help="Verify and import a complete existing profile without network access.")
-    parser.add_argument("--output", type=Path, default=ROOT / "tools/engine/runtime/manifest.json")
+    parser.add_argument("--output", type=Path, default=RUNTIME / "manifest.json")
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--refresh", action="store_true", help="Explicitly replace a previously recorded profile after reviewing artifact changes.")
     args = parser.parse_args()
@@ -154,13 +159,12 @@ def main():
     if args.import_profile:
         profile = check_profile(args.import_profile.expanduser().resolve())
     else:
-        source = (args.source or ROOT / "mvp/tools/whisper.cpp").expanduser().resolve()
+        source = (args.source or RUNTIME / "whisper.cpp").expanduser().resolve()
+        model = RUNTIME / "models" / f"ggml-{MODEL}.bin"
         if args.build:
-            executable, model = prepare_build(source)
-        else:
-            runtime = ROOT / "mvp/tools/runtime"
-            executable, model = runtime / "whisper-cli", runtime / f"ggml-{MODEL}.bin"
-        profile = make_profile(source, executable, model, args.threads)
+            prepare_build(source)
+            download_model_if_missing(model)
+        profile = make_profile(source, model, args.threads)
     write_profile(profile, destination)
     print(f"Ready: {destination}")
     print("Engine and model are shared in place. No runtime download or account is required.")

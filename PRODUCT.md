@@ -4,7 +4,7 @@
 
 ## Platform
 
-Native macOS (Swift/AppKit/SwiftUI), initially Apple Silicon; the existing Electron app remains a separate baseline.
+Native macOS on Apple Silicon, with a Swift/AppKit/SwiftUI app and an independent Rust/AppKit developer preview.
 
 ## Users and purpose
 
@@ -18,7 +18,7 @@ The user selected a compact native menu-bar utility on October 30, 2026 and clar
 
 On November 14, 2026 the user chose a normal bottom-of-screen petrol pill for both Swift and planned Rust, with a separate Pebble Settings/Review window opened explicitly. Swift source implements the pill and its shared session state; activation and completion do not automatically open the window. [ADR-0002](docs/decisions/0002-bottom-pill.md) and [DESIGN.md](DESIGN.md) record the target. [Swift verification status](docs/swift-status.md) records tests and remaining live checks; earlier HTML studies are historical.
 
-`docs/research/wispr-flow.md` is a bounded static investigation, not proof of runtime parity. `docs/native-plan.md` sets the architecture. The Electron source is an implementation reference; no original proprietary source or assets belong in the native application.
+`docs/research/wispr-flow.md` is a bounded static investigation, not proof of runtime parity. `docs/native-plan.md` sets the architecture. The native apps use independently authored source and assets.
 
 ## Product principles
 

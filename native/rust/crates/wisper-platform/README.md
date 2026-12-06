@@ -14,9 +14,6 @@ Build for macOS 14+ using the Xcode command-line SDK. The manifest requires Rust
 builds expose unsupported native capabilities, not simulated success.
 
 ```sh
-export PATH=/tmp/open-wisper-cargo/bin:$PATH
-export CARGO_HOME=/tmp/open-wisper-cargo
-export RUSTUP_HOME=/tmp/open-wisper-rustup
 export MACOSX_DEPLOYMENT_TARGET=14.0
 cargo fmt --check --manifest-path native/rust/crates/wisper-platform/Cargo.toml
 cargo test --manifest-path native/rust/crates/wisper-platform/Cargo.toml

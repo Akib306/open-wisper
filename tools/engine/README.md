@@ -1,8 +1,8 @@
 # Shared local speech engine
 
-The Swift app uses whisper.cpp **v1.8.1**, commit `a91dd3be72f70dd1b3cb6e252f35fa17b93f596c`, English, CPU with Apple Accelerate, four threads, and one short-lived process per utterance. Packaging includes **tiny.en-q5_1**, **base.en** (the app default), and **small.en**. The Settings picker persists the offline model choice; existing explicit custom profiles remain supported. The Electron MVP can use the same source executable and models. Its decoding options must also match before making performance comparisons.
+The Swift and Rust apps use whisper.cpp **v1.8.1**, commit `a91dd3be72f70dd1b3cb6e252f35fa17b93f596c`, English, CPU with Apple Accelerate, four threads, and one short-lived process per utterance. Packaging includes **tiny.en-q5_1**, **base.en** (the app default), and **small.en**. The Settings picker persists the offline model choice; existing explicit custom profiles remain supported.
 
-Model selection remains **experimental**. No controlled comparative accuracy, latency, or memory results are claimed. The bootstrap provisioner still creates/verifies a `small.en` source profile; the packager uses that profile's engine to create all three bundled profiles. It does not change the shared Electron configuration.
+Model selection remains **experimental**. No controlled comparative accuracy, latency, or memory results are claimed. The bootstrap provisioner still creates/verifies a `small.en` source profile; the packager uses that profile's engine to create all three bundled profiles.
 
 From the repository root:
 
@@ -10,7 +10,7 @@ From the repository root:
 python3 tools/engine/provision.py
 ```
 
-This verifies the existing `mvp/tools/whisper.cpp` checkout, CMake configuration, runtime binary, and model, then writes `tools/engine/runtime/manifest.json`. It reuses artifacts in place. A second run checks the recorded hashes without downloading, rebuilding, or silently accepting changed files. No accounts or authentication are involved.
+This verifies the recorded hashes in `tools/engine/runtime/manifest.json`. If the manifest is absent, the provisioner can create it from a pinned checkout and existing build under `tools/engine/runtime/whisper.cpp` and the verified model under `tools/engine/runtime/models`. The same cache serves both native builds without account authentication.
 
 To refresh an existing tiny bootstrap profile, use `python3 tools/engine/provision.py --build --refresh`. This downloads the pinned `small.en` weights if missing and replaces the bootstrap manifest; keep the previous manifest and tiny weights if you want rollback. A plain provisioning verification deliberately rejects an old-model manifest instead of silently changing it. The Swift runtime itself accepts all three supported model names.
 

@@ -6,7 +6,7 @@ The [Swift 1.0.0 release record](releases/swift-v1.0.0.md) closes its feature ba
 
 ## Decision
 
-Build **two independently shippable macOS applications**, not one Rust core with a Swift wrapper. Share specifications, original fixtures, engine provenance, and benchmark methodology. Initially invoke the same pinned `whisper-cli` executable and model from both applications, retaining Electron as a third baseline.
+Build **two independently shippable macOS applications**, not one Rust core with a Swift wrapper. Share specifications, original fixtures, engine provenance, and benchmark methodology. Initially invoke the same pinned `whisper-cli` executable and model from both applications.
 
 Why this split:
 
@@ -23,12 +23,12 @@ Do not claim Rust or Swift will be faster, smaller, or more reliable before meas
 | --- | --- | --- |
 | P0 | Shortcut → visible capture → local ASR → cursor insertion | Core workflow clarified by the user on October 31; review/Copy is a quiet fallback. Local inference is intentionally different from observed remote-capable paths. |
 | P0 | Guarded insertion, cancellation, permission recovery | Native integration boundary F02/F03 and guarded initialization F06. |
-| P0 | Reproducible manifests and comparable resource measurements | Existing MVP provides a baseline, not native results. |
+| P0 | Reproducible manifests and comparable resource measurements | Compare the native apps using the same engine, audio fixtures, and metrics. |
 | P1 | Hold-to-talk, device recovery, vocabulary, deterministic snippets | Candidate feature surfaces F09; independently specified behavior. |
 | P1 | Optional local rewrite with raw-result fallback and per-app style rules | Separate ASR/formatting stages suggested by F07/F08; no recovered proprietary prompts. |
 | P1 | Opt-in history, export, retention controls | History schema surface F07, with deliberately stricter defaults. |
 | P2 | Resident model, streaming hypotheses, VAD-assisted stop, multilingual profiles | New optimization/product experiments, not asserted Wispr parity. |
-| Deferred | Meeting recorder, notes, calendar, teams, billing, BLE rings, computer-use agents, sync | Adjacent packaged surfaces/dependencies; unnecessary for dictation MVP. |
+| Deferred | Meeting recorder, notes, calendar, teams, billing, BLE rings, computer-use agents, sync | Adjacent packaged surfaces/dependencies; outside the dictation baseline. |
 
 Start rewriting only after reliable raw dictation. Deterministic snippets need explicit triggers and previews; broad substring replacement can damage names, punctuation, or code. A rewrite timeout or uncertain result must retain raw text and never silently change or drop speech.
 
@@ -82,44 +82,18 @@ Swift has the simpler proposed macOS integration route; Rust offers a route towa
 
 ### Engine evolution
 
-1. **CLI baseline:** same exact executable/model/arguments and short-lived process policy in Electron, Rust, and Swift. Low idle model residency, explicit supervision, temporary-file costs measured.
+1. **CLI baseline:** same exact executable/model/arguments and short-lived process policy in Rust and Swift. Low idle model residency, explicit supervision, temporary-file costs measured.
 2. **Resident-worker experiment:** same separately supervised worker protocol for both native tracks, comparing warm latency against persistent memory. No unauthenticated listening TCP server; prefer inherited pipes/local handles.
 3. **Direct C API experiment:** Swift C interop and Rust FFI against the same pinned engine if measurements justify it. Specify allocation ownership, serialized model access, callback lifetimes, cancellation limits, and shutdown. Do not make an in-process unsafe model call merely to claim “pure native.”
 4. **Alternative engine experiment:** evaluate independently licensed local engines/Apple-specific options only in a separate quality/performance profile. They cannot establish Rust-vs-Swift shell superiority when model/backend differs.
 
-## Proposed repository layout
+## Repository layout
 
-Create this only during implementation; do not move or rewrite `mvp/` merely to start:
+- [Swift package](../native/swift/README.md)
+- [Rust workspace](../native/rust/README.md)
+- [Shared engine provisioning and packaging](../tools/engine/README.md)
 
-```text
-mvp/                         existing Electron baseline
-apps/rust/                   independent Cargo workspace/application
-apps/swift/                  independent Swift/Xcode application
-specs/                       versioned event/error/config schemas
-fixtures/audio/              original or redistributable audio + provenance
-fixtures/conformance/        commands, expected invariants, failure scripts
-tools/engine/                pinned build/model manifest + provisioning
-tools/bench/                 external sampler and result normalization
-benchmarks/results/          machine-readable runs, environment, summaries
-docs/                        research, decisions, contributor instructions
-```
-
-Each native track must build/test without compiling the other language. They may consume the same prebuilt engine artifact. Use distinct stable bundle IDs such as `dev.akib.openwisper.rust` and `dev.akib.openwisper.swift`, separate settings paths, and a launch-time warning if the other build owns the requested shortcut. Do not run both microphone pipelines simultaneously by accident.
-
-## Reuse from the current MVP
-
-| Current source | Reuse / required change in native tracks |
-| --- | --- |
-| `mvp/src/shared.ts` | Vocabulary for commands/settings/results, not the renderer-owned phase model. Expand with session IDs and honest delivery outcomes. |
-| `mvp/src/audio.ts`, `mvp/tests/audio.test.cjs` | WAV and chunk-order test ideas. Replace linear interpolation with anti-aliased native conversion and add signal-quality cases. |
-| `mvp/src/main.ts` | Short-lived inference and cleanup intent. Add deadlines, cancel/quit supervision, bounded streams, and cleanup protection before the first write. |
-| `mvp/src/main.ts` delivery | Do not port AppleScript activation plus timed Command-V. Bundle-ID-only targeting and “pasted” on script completion are inadequate. |
-| `mvp/src/main.ts` shortcuts | Preserve last known-good registration on replacement failure; settings rollback alone does not restore a shortcut. |
-| `mvp/src/process-tree.ts`, `mvp/native/process-memory.c` | Process-tree/footprint measurement ideas. Disclose mixed RSS/footprint fallbacks and sampler limits; prefer an external benchmark observer. |
-| `mvp/scripts/setup-whisper.sh` | Provisioning starting point. Verify existing checkout commit as well as initial clone; record executable/model hashes. |
-| `mvp/BENCHMARK.md` | Historical smoke numbers only. The reported 425.1 MB summed idle RSS is not a native result or the same metric as current physical-footprint reporting. |
-
-These are design inputs, not unrelated bug fixes included in this documentation change.
+Each native app builds independently and uses a distinct bundle ID, settings location, and macOS permission grant. Both can use the same verified engine artifacts.
 
 ## Sequenced implementation tickets
 
@@ -137,15 +111,13 @@ Advance on acceptance gates rather than speculative calendar estimates. Once sha
 | C3 | R4, S4 | Compare results and maintenance friction; choose default distribution track. | Decision uses reproducible measurements plus reliability and implementation effort, not language preference alone. |
 | R5 / S5 | C3 | Optional vocabulary/snippets/history/local rewrite; resident engine experiments. | Each capability has consent/retention/failure rules and new conformance fixtures; raw-text fallback preserved. |
 
-First concrete coding slice: **a packaged status item + shortcut + nonactivating recording indicator + ten-second local capture in each language**. This retires framework ownership and permission risks before model integration or visual polish.
-
 ## Benchmark protocol
 
 Three distinct experiments prevent misleading conclusions:
 
 1. **Engine-only:** identical prerecorded normalized audio, executable/model/arguments/threads/backend; raw WER/CER and engine time independent of capture or rewriting.
-2. **Application overhead:** release-packaged Electron/Rust/Swift, same short-lived worker policy. Measure startup, idle before/after first use, hidden-window recording, worker peak, aggregate memory, CPU, package size excluding/including models, and stop-to-review/stop-to-insertion-request latency.
-3. **Product quality:** native capture/device handling, formatting, and safe delivery. Live microphone DSP differs from the current Electron constraints, so do not misattribute different input processing to a language or model.
+2. **Application overhead:** release-packaged Rust and Swift, same short-lived worker policy. Measure startup, idle before/after first use, hidden-window recording, worker peak, aggregate memory, CPU, package size excluding/including models, and stop-to-review/stop-to-insertion-request latency.
+3. **Product quality:** native capture/device handling, formatting, and safe delivery. Record capture and normalization settings so input-processing differences are visible.
 
 Record hardware/RAM, OS, power state, thermal state, build configuration, engine manifest, sampler version/frequency, and background load. Randomize track order, use at least 20 measured repetitions per performance condition, and report median, p95, dispersion, failures, and raw samples. Do not call a few trials a stable tail-latency estimate.
 

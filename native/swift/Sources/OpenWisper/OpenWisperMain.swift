@@ -25,7 +25,7 @@ import WisperPlatform
                   OpenWisper --render-indicator /path/indicator.png [--preview-state recording|processing|review|failure|cancelled]
                   OpenWisper --preview-ui [--preview-state recording|processing|review|failure|cancelled]
 
-                Indicator previews show the bottom-of-screen capsule. --preview-detached is accepted for compatibility.
+                Indicator previews show the bottom-of-screen capsule.
                 Preview states also include idle, long-review, copied, and copy-failed.
                 --preview-engine ready|missing|checking|failed simulates engine setup without verification.
                 The CLI never requests microphone or Accessibility permission.
@@ -67,13 +67,12 @@ import WisperPlatform
                                   memory: arguments.contains("--preview-memory"), light: arguments.contains("--preview-light"),
                                   compact: arguments.contains("--preview-compact"), wide: arguments.contains("--preview-wide"),
                                   engine: value(after: "--preview-engine") ?? "ready", state: value(after: "--preview-state") ?? "idle",
-                                  indicator: false, detached: false)
+                                  indicator: false)
                 return
             }
             if let path = value(after: "--render-indicator") {
                 try await renderPreview(to: URL(fileURLWithPath: path), settings: false, memory: false, light: false,
-                    compact: false, wide: false, engine: "ready", state: value(after: "--preview-state") ?? "recording", indicator: true,
-                    detached: arguments.contains("--preview-detached"))
+                    compact: false, wide: false, engine: "ready", state: value(after: "--preview-state") ?? "recording", indicator: true)
                 return
             }
             if arguments.contains("--preview-ui") {
@@ -124,7 +123,7 @@ import WisperPlatform
     }
 
     @MainActor private static func renderPreview(to url: URL, settings: Bool, memory: Bool, light: Bool, compact: Bool,
-                                                wide: Bool, engine: String, state: String, indicator: Bool, detached: Bool) async throws {
+                                                wide: Bool, engine: String, state: String, indicator: Bool) async throws {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         app.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
