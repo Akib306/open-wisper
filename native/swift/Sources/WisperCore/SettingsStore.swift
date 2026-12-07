@@ -40,6 +40,22 @@ public enum WhisperModel: String, Codable, Sendable, CaseIterable {
     case custom
 }
 
+public enum PrismTheme: String, Codable, Sendable, CaseIterable {
+    case midnightBlue = "blue"
+    case smokedAmber = "amber"
+    case blackCherry = "cherry"
+    case graphite
+
+    public var title: String {
+        switch self {
+        case .midnightBlue: "Midnight Blue"
+        case .smokedAmber: "Smoked Amber"
+        case .blackCherry: "Black Cherry"
+        case .graphite: "Graphite"
+        }
+    }
+}
+
 public struct AppSettings: Codable, Equatable, Sendable {
     public var version = 2
     public var engineProfilePath = ""
@@ -48,6 +64,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var automaticInsertion = true
     public var workerTimeout: TimeInterval = 120
     public var maximumDuration: TimeInterval = 300
+    // Optional so existing settings files retain their other preferences.
+    public var prismTheme: PrismTheme?
+
+    public var colorTheme: PrismTheme { prismTheme ?? .midnightBlue }
 
     public init() {}
 

@@ -28,6 +28,7 @@ import WisperPlatform
                 Indicator previews show the bottom-of-screen capsule.
                 Preview states also include idle, long-review, copied, and copy-failed.
                 --preview-engine ready|missing|checking|failed simulates engine setup without verification.
+                --preview-theme blue|amber|cherry|graphite selects a Prism palette.
                 The CLI never requests microphone or Accessibility permission.
                 --transcribe-wav requires mono 16 kHz signed 16-bit PCM WAV and prints the transcript.
                 Use the packaged .app for microphone capture and a stable permission identity.
@@ -67,12 +68,13 @@ import WisperPlatform
                                   memory: arguments.contains("--preview-memory"), light: arguments.contains("--preview-light"),
                                   compact: arguments.contains("--preview-compact"), wide: arguments.contains("--preview-wide"),
                                   engine: value(after: "--preview-engine") ?? "ready", state: value(after: "--preview-state") ?? "idle",
-                                  indicator: false)
+                                  indicator: false, theme: value(after: "--preview-theme"))
                 return
             }
             if let path = value(after: "--render-indicator") {
                 try await renderPreview(to: URL(fileURLWithPath: path), settings: false, memory: false, light: false,
-                    compact: false, wide: false, engine: "ready", state: value(after: "--preview-state") ?? "recording", indicator: true)
+                    compact: false, wide: false, engine: "ready", state: value(after: "--preview-state") ?? "recording",
+                    indicator: true, theme: value(after: "--preview-theme"))
                 return
             }
             if arguments.contains("--preview-ui") {
@@ -81,6 +83,7 @@ import WisperPlatform
                 let session = UIPreview.makeSession(copySucceeds: state != "copy-failed", longTranscript: state == "long-review")
                 let model = AppModel(preview: true, previewSession: session)
                 try UIPreview.configureEngine(model, state: value(after: "--preview-engine") ?? "ready")
+                try UIPreview.configureTheme(model, theme: value(after: "--preview-theme"))
                 let delegate = AppDelegate(model: model)
                 app.delegate = delegate
                 Task { @MainActor in
@@ -123,13 +126,15 @@ import WisperPlatform
     }
 
     @MainActor private static func renderPreview(to url: URL, settings: Bool, memory: Bool, light: Bool, compact: Bool,
-                                                wide: Bool, engine: String, state: String, indicator: Bool) async throws {
+                                                wide: Bool, engine: String, state: String, indicator: Bool,
+                                                theme: String? = nil) async throws {
         let app = NSApplication.shared
         app.setActivationPolicy(.prohibited)
         app.appearance = NSAppearance(named: light ? .aqua : .darkAqua)
         let session = try await UIPreview.session(state: state)
         let model = AppModel(preview: true, previewSession: session)
         try UIPreview.configureEngine(model, state: engine)
+        try UIPreview.configureTheme(model, theme: theme)
         model.settingsOpen = settings
         let screenFrame = NSScreen.main?.frame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         let visibleFrame = NSScreen.main?.visibleFrame ?? screenFrame
@@ -137,17 +142,18 @@ import WisperPlatform
             IndicatorFeedback(phase: session.phase, needsReview: session.needsReview, outcome: session.deliveryResult?.outcome)
         let layout = IndicatorLayout(screen: screenFrame, visibleFrame: visibleFrame,
             phase: session.phase, feedback: feedback)
-        let size = indicator ? layout.frame.size : NSSize(width: wide ? 900 : compact ? 340 : 360, height: wide ? 720 : compact ? 420 : 480)
+        let size = indicator ? layout.frame.size : NSSize(width: wide ? 900 : compact ? 340 : 414, height: wide ? 720 : compact ? 420 : 440)
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size),
                               styleMask: [.borderless], backing: .buffered, defer: false)
         let content: AnyView = indicator
-            ? AnyView(RecordingIndicatorView(session: session, layout: layout,
+            ? AnyView(RecordingIndicatorView(model: model, session: session, layout: layout,
                 feedback: feedback,
                 setupRequired: false, stop: {}, cancel: {}, review: {}, copy: {}, dismiss: {}))
             : AnyView(MainView(model: model, session: session,
                 previewMemory: memory ? TranscriptionMemory(peakResidentBytes: 128 * 1_024 * 1_024) : nil,
                 // AppKit bitmap caching cannot composite live glass layers.
-                useLiveWindowEffects: false))
+                useLiveWindowEffects: false,
+                navigationState: WindowNavigation(reviewSelected: !session.transcript.isEmpty || session.failure != nil)))
         let view = NSHostingView(rootView: content)
         view.frame = NSRect(origin: .zero, size: size)
         window.contentView = view

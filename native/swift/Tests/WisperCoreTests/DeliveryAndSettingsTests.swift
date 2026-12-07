@@ -95,6 +95,7 @@ struct SettingsTests {
         try JSONEncoder().encode(legacy).write(to: store.fileURL)
         var migrated = try store.load()
         #expect(migrated.version == 2 && migrated.automaticInsertion)
+        #expect(migrated.colorTheme == .midnightBlue)
         #expect(migrated.hotkey == legacy.hotkey && migrated.engineProfilePath == legacy.engineProfilePath)
         migrated.automaticInsertion = false
         try store.save(migrated)
@@ -106,8 +107,10 @@ struct SettingsTests {
         let store = SettingsStore(fileURL: directory.appendingPathComponent("settings.json"))
         #expect(try store.load() == AppSettings())
         var settings = AppSettings(); settings.engineProfilePath = "/path with spaces/profile.json"
+        settings.prismTheme = .blackCherry
         try store.save(settings)
         #expect(try store.load() == settings)
+        #expect(try store.load().colorTheme == .blackCherry)
         #expect((try FileManager.default.attributesOfItem(atPath: store.fileURL.path)[.posixPermissions] as? NSNumber)?.intValue == 0o600)
         settings.maximumDuration = .infinity
         #expect(throws: (any Error).self) { try store.save(settings) }

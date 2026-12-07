@@ -2,6 +2,14 @@ import Foundation
 import WisperCore
 
 @MainActor enum UIPreview {
+    static func configureTheme(_ model: AppModel, theme: String?) throws {
+        guard let theme else { return }
+        guard let palette = PrismTheme(rawValue: theme) else {
+            throw WisperError.message("Preview theme must be blue, amber, cherry, or graphite.")
+        }
+        model.settings.prismTheme = palette
+    }
+
     static func configureEngine(_ model: AppModel, state: String) throws {
         switch state {
         case "ready": break

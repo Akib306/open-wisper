@@ -1,8 +1,23 @@
 # Open Wisper Swift 1.0.0
 
-**Current prerelease:** [Open Wisper Swift 1.0.0-rc.3](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.3). The remaining live acceptance checks are listed below.
+**Current prerelease:** [Open Wisper Swift 1.0.0-rc.4](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.4).
 
-## Current candidate — December 6, 2026
+## Fourth candidate — December 7, 2026
+
+[Download the Apple Silicon app ZIP](https://github.com/Akib306/open-wisper/releases/download/swift-v1.0.0-rc.4/Open-Wisper-Swift-1.0.0-rc.4-macos-arm64.zip) · [Installation and macOS first launch](../../native/swift/README.md#download-and-install)
+
+Prism Liquid Glass brings four saved themes to Ready, Review, and Settings. The bottom pill follows the selected theme, including when it is already visible. Fresh extraction passed strict signature verification, bundle version and architecture checks, and all three offline engine/model checks.
+
+| Artifact | Identity |
+| --- | --- |
+| Release tag | `swift-v1.0.0-rc.4` |
+| App archive | `Open-Wisper-Swift-1.0.0-rc.4-macos-arm64.zip` · 610,254,701 bytes |
+| Archive SHA-256 | `14509c791801004824982d3bd5247e9cb08a2f959671aa410f0ea5e193b2d05a` |
+| App executable SHA-256 | `7d937164f7e241f68007c49f4ab758e884aa07e435eb916e45f997b2ef1c65ea` |
+| Bundle metadata | 1.0.0 / build 4, `dev.akib.openwisper.swift` |
+| Companion assets | `SHA256SUMS.txt`, `BUILD-INFO.json` |
+
+## Third candidate — December 6, 2026
 
 [Download the Apple Silicon app ZIP](https://github.com/Akib306/open-wisper/releases/download/swift-v1.0.0-rc.3/Open-Wisper-Swift-1.0.0-rc.3-macos-arm64.zip) · [Installation and macOS first launch](../../native/swift/README.md#download-and-install)
 

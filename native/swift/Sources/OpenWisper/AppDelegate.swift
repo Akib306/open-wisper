@@ -166,15 +166,15 @@ import WisperCore
 
     @objc func showWindow() {
         if window == nil {
-            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 360, height: 480),
-                                  styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+            navigationState.reviewSelected = !model.coordinator.transcript.isEmpty || model.coordinator.failure != nil
+            let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 414, height: 440),
+                                  styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                                  backing: .buffered, defer: false)
             window.title = "Open Wisper Swift"
+            window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
-            window.backgroundColor = NSColor(name: nil) { appearance in
-                appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-                    ? NSColor(srgbRed: 0.08, green: 0.15, blue: 0.15, alpha: 1)
-                    : NSColor(srgbRed: 1, green: 0.973, blue: 0.933, alpha: 1)
-            }
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.backgroundColor = NSColor(srgbRed: 0.06, green: 0.07, blue: 0.12, alpha: 1)
             window.contentView = NSHostingView(rootView: MainView(model: model, session: model.coordinator, navigationState: navigationState))
             window.contentMinSize = NSSize(width: 340, height: 420)
             window.setFrameAutosaveName("OpenWisperPebbleCompact")
@@ -251,7 +251,7 @@ import WisperCore
             indicator = panel
         }
         indicator?.setFrame(layout.frame, display: true)
-        indicator?.contentView = IndicatorHostingView(rootView: RecordingIndicatorView(session: model.coordinator,
+        indicator?.contentView = IndicatorHostingView(rootView: RecordingIndicatorView(model: model, session: model.coordinator,
                 layout: layout, feedback: indicatorFeedback, setupRequired: !model.engineReady,
                 stop: { [weak model] in model?.coordinator.stop() }, cancel: { [weak model] in model?.cancel() },
                 review: { [weak self] in

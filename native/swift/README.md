@@ -2,11 +2,11 @@
 
 Offline English dictation in a native macOS menu-bar app. Start and stop recording with a keyboard shortcut; transcription runs locally and follows the text field and selection captured at Stop. Review and Copy are available when insertion needs your attention.
 
-**Release candidate 1.0.0-rc.3 (bundle 1.0.0, build 3).** See the [changelog](CHANGELOG.md) and [release record](../../docs/releases/swift-v1.0.0.md).
+**Release candidate 1.0.0-rc.4 (bundle 1.0.0, build 4).** See the [changelog](CHANGELOG.md) and [release record](../../docs/releases/swift-v1.0.0.md).
 
 ## Download and install
 
-1. **[Download Open Wisper Swift for Apple Silicon](https://github.com/Akib306/open-wisper/releases/download/swift-v1.0.0-rc.3/Open-Wisper-Swift-1.0.0-rc.3-macos-arm64.zip)**. The ZIP is about 610 MB and includes the offline engine and three English models. On the [GitHub release page](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.3), the app ZIP is under **Assets**.
+1. **[Download Open Wisper Swift for Apple Silicon](https://github.com/Akib306/open-wisper/releases/download/swift-v1.0.0-rc.4/Open-Wisper-Swift-1.0.0-rc.4-macos-arm64.zip)**. The ZIP is about 610 MB and includes the offline engine and three English models. On the [GitHub release page](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.4), the app ZIP is under **Assets**.
 2. Unzip the download and drag **Open Wisper Swift.app** into **Applications**. If you are updating, quit the old app before replacing it.
 3. Open the app from **Applications**. Its controls live in the menu bar. On your first recording, allow microphone access. For automatic insertion, turn on **Open Wisper Swift** under **System Settings → Privacy & Security → Accessibility**. The app’s **Enable cursor insertion…** button takes you there.
 
@@ -115,19 +115,19 @@ native/swift/.build/debug/OpenWisper --render-indicator /tmp/open-wisper-process
 native/swift/.build/debug/OpenWisper --preview-ui --preview-state recording
 ```
 
-`--preview-memory` supplies an illustrative 128 MB reading for layout checks only. Add `--preview-light` or `--preview-compact` for light appearance or the 340 × 420 pt minimum content size. Pebble defaults to 360 × 480 pt; settings scroll rather than removing controls. The transcription peak and its pre-run placeholder are visible in the main window. Offscreen bitmap renders check layout, not live focus or display safe areas.
+`--preview-memory` supplies an illustrative 128 MB reading for layout checks. Use `--preview-theme blue|amber|cherry|graphite` to choose a Prism palette or `--preview-compact` for the 340 × 420 pt minimum. The main window defaults to 414 × 440 pt. Settings and long transcripts scroll, and the transcription peak appears on Ready and Review. Offscreen bitmap renders use the styled fallback for the selected tab.
 
 `--preview-state` accepts `idle`, `recording`, `processing`, `review`, `failure`, or `cancelled`. `--render-indicator` previews the bottom pill. `--preview-ui` exercises the real AppKit indicator/window lifecycle with fake capture, permissions, transcription, and delivery: no audio capture, inference, clipboard writes, insertion, global-hotkey registration, or settings-file writes. Stop finishes a sample transcript after two seconds; Cancel discards it. Preview settings start from defaults, not personal settings. Do not use its OS permission setup controls for validation; permission and actual insertion checks belong to the packaged production app.
 
 Additional synthetic states are `long-review`, `copied`, and `copy-failed`. Copy success/failure in preview never changes the clipboard. `--preview-engine ready|missing|checking|failed` simulates engine availability; `--preview-wide` renders 900 × 720 pt. `--preview-ui --preview-state idle` explicitly opens the test window. The [November 15 UX audit](../../docs/research/ui-audit-2026-11-15.md) records scores, native screenshots and validation limits.
 
-### Bottom pill and Pebble
+### Bottom pill and Prism
 
-Swift implements a single solid petrol Capsule for all visible states, centered and bounded in the usable area at `visibleFrame.minY + 28` pt, above the Dock, without notch integration. Idle launch leaves both surfaces hidden. Placement follows the display selected at activation and responds to display configuration changes. Source changes alone do not replace the installed app.
+Swift uses a single solid capsule in the selected Prism palette for all visible states, centered and bounded in the usable area at `visibleFrame.minY + 28` pt, above the Dock, without notch integration. Idle launch leaves both surfaces hidden. Placement follows the display selected at activation and responds to display configuration changes. Source changes alone do not replace the installed app.
 
-Click the indicator's status to open the independent Pebble window; Review selects transcript review and setup opens Settings. Stop/Cancel accept the first click without activating the app. Closing or minimizing Pebble does not stop capture. Successful insertion briefly confirms on the indicator (an unverified Paste is labeled “Insertion requested,” not “Inserted”); recovery remains available through explicit Review/Copy. No completion opens a closed window. Both appearances use solid, high-legibility surfaces without simulated audio or spatial animation. Building source alone does not replace the installed application or renew its ad-hoc Accessibility approval; the latest installation and permission checkpoint is recorded in [Swift verification status](../../docs/swift-status.md).
+Click the indicator's status to open the Prism window. Review selects transcript review and setup opens Settings. Stop and Cancel accept the first click without activating the app. Recording continues if you close or minimize Prism. The indicator briefly reports “Inserted” for verified insertion or “Insertion requested” for an unverified paste. Recovery remains available through explicit Review or Copy. The main window opens on request. Choose a palette for both the window and the pill under **Settings → Appearance**. The latest installation and permission checkpoint is recorded in [Swift verification status](../../docs/swift-status.md).
 
-Copy and Dismiss update the pill even when used in Pebble. Successful Copy hides the recovery pill; failed Copy leaves recovery available. Closing an idle review window clears its in-memory transcript. Starting another recording cancels any old completion-dismissal timer.
+Copy and Dismiss update the pill even when used in Prism. Successful Copy hides the recovery pill and failed Copy leaves recovery available. Closing an idle review window clears its in-memory transcript. Starting another recording cancels any old completion-dismissal timer.
 
 Tests exercise lifecycle races, cancellation at every stage, stale completions, one-time delivery, permission denial and cancellation before an unanswered request completes, settings/shortcut rollback, WAV framing and native conversion, anti-alias rejection, bounded ring behavior, engine integrity, hostile worker output, timeout/escalation, process-group cleanup, and safe stale-file recovery. See [verification status](../../docs/swift-status.md) for actual results and remaining manual checks.
 

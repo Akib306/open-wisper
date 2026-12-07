@@ -13,11 +13,11 @@ struct NativeUXTests {
         defer { window.close() }
 
         // Click near the leading edge of each segment, outside its centered label.
-        try click(at: NSPoint(x: 224, y: 383), in: window)
+        try click(at: NSPoint(x: 224, y: 335), in: window)
         #expect(model.settingsOpen)
-        try click(at: NSPoint(x: 128, y: 383), in: window)
+        try click(at: NSPoint(x: 128, y: 335), in: window)
         #expect(!model.settingsOpen && navigation.reviewSelected)
-        try click(at: NSPoint(x: 31, y: 383), in: window)
+        try click(at: NSPoint(x: 31, y: 335), in: window)
         #expect(!model.settingsOpen && !navigation.reviewSelected)
     }
 

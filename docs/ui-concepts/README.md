@@ -2,7 +2,7 @@
 
 ## Current decision and historical study
 
-[ADR-0002](../decisions/0002-bottom-pill.md) selects a bottom pill for both native variants and a separate Pebble window. [DESIGN.md](../../DESIGN.md) records the current target, implemented in Swift source. Rust remains planned; see [Swift status](../swift-status.md) for verification and remaining live checks.
+[ADR-0002](../decisions/0002-bottom-pill.md) selects a bottom pill for both native variants. Swift uses the [Prism Liquid Glass concept](liquid-glass.html) for its separate main window. [DESIGN.md](../../DESIGN.md) describes both surfaces and [Swift status](../swift-status.md) records live checks.
 
 [Bridge and Pebble](bridge-pebble.html) is a historical November 3 study: its Swift island and Rust top pill placement were superseded. Its separate window and interaction ideas remain context, not proof of native focus, permission, or delivery behavior. The mockup uses illustrative dimensions and demo states; it records no audio and does not insert or copy text.
 

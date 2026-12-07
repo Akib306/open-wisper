@@ -1,5 +1,12 @@
 # Open Wisper Swift changelog
 
+## 1.0.0-rc.4 — December 7, 2026
+
+- Bring Prism Liquid Glass to the Ready, Review, and Settings window with four saved themes.
+- Apply the chosen theme to the bottom recording pill, including its controls and status text. A visible pill updates when the theme changes.
+
+[GitHub prerelease](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.4) · Bundle 1.0.0, build 4.
+
 ## 1.0.0-rc.3 — December 6, 2026
 
 - Fix Chrome falling back to Copy when a focused editor has a caret but Chrome has yet to expose it to macOS Accessibility. Open Wisper now activates Chrome’s accessibility tree when recording starts.

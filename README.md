@@ -4,7 +4,7 @@ Offline English dictation for macOS. Press a shortcut to record, then press it a
 
 ## Download for macOS
 
-**[Download Open Wisper Swift 1.0.0-rc.3](https://github.com/Akib306/open-wisper/releases/download/swift-v1.0.0-rc.3/Open-Wisper-Swift-1.0.0-rc.3-macos-arm64.zip)**
+**[Download Open Wisper Swift 1.0.0-rc.4](https://github.com/Akib306/open-wisper/releases/download/swift-v1.0.0-rc.4/Open-Wisper-Swift-1.0.0-rc.4-macos-arm64.zip)**
 
 Requires an **Apple Silicon Mac** (M-series) and **macOS 14 or later**. The approximately 610 MB ZIP includes the app, speech engine, and three English models.
 
@@ -13,7 +13,7 @@ Requires an **Apple Silicon Mac** (M-series) and **macOS 14 or later**. The appr
 3. Open the app from the menu bar. Choose **Enable cursor insertion…** and allow **Open Wisper Swift** under **System Settings → Privacy & Security → Accessibility**. Allow microphone access when you first record.
 4. Put your cursor in a text field. Press **Command–Shift–Space** to start recording and press it again to stop. You can change the shortcut in Settings. If the field cannot receive the transcript, the app offers Review and Copy.
 
-[Release notes and SHA-256 checksum](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.3) · [Swift install and usage guide](native/swift/README.md) · [Swift changelog](native/swift/CHANGELOG.md)
+[Release notes and SHA-256 checksum](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.4) · [Swift install and usage guide](native/swift/README.md) · [Swift changelog](native/swift/CHANGELOG.md)
 
 ## Project guides
 
