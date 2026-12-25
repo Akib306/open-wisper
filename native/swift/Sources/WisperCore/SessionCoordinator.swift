@@ -33,6 +33,20 @@ public enum DeliveryOutcome: String, Codable, Sendable {
     case reviewReady, copied, copyFailed, insertionRequested, insertionVerified, blocked, cancelled, failed
 }
 
+/// Only these content-free messages may surface from an optional network step.
+public enum GrammarError: Error, Sendable {
+    case authentication, rateLimit, unavailable, unsafeEdit
+
+    var notice: String {
+        switch self {
+        case .authentication: "OpenAI rejected the key. Check it in Settings."
+        case .rateLimit: "OpenAI’s usage limit was reached. Check your API quota."
+        case .unavailable: "Grammar cleanup was unavailable."
+        case .unsafeEdit: "The proposed edit failed the grammar checks."
+        }
+    }
+}
+
 public struct TargetToken: Hashable, Sendable {
     public let id: UUID
     public init(id: UUID = UUID()) { self.id = id }
@@ -48,7 +62,8 @@ public struct DeliveryResult: Sendable, Equatable {
 }
 
 @MainActor public protocol AudioCapture: AnyObject {
-    func start(sessionID: UUID, onFailure: @escaping @MainActor @Sendable (UUID, String) -> Void) async throws
+    func start(sessionID: UUID, onPCM: PCMHandler?,
+               onFailure: @escaping @MainActor @Sendable (UUID, String) -> Void) async throws
     func stop(sessionID: UUID) async throws -> RecordedAudio
     func cancel(sessionID: UUID) async
 }
@@ -74,6 +89,8 @@ public struct SessionConfiguration: Sendable {
     public var workerTimeout: TimeInterval
     public var maximumDuration: TimeInterval
     public var automaticInsertion: Bool
+    public var liveTranscriber: (any LiveTranscriber)?
+    public var transform: (@Sendable (String) async throws -> String)?
 
     public init(profileURL: URL, workerTimeout: TimeInterval = 120,
                 maximumDuration: TimeInterval = 300, automaticInsertion: Bool = true) {
@@ -89,10 +106,12 @@ public struct SessionMetrics: Codable, Sendable {
     public let sessionID: UUID
     public let audioDuration: TimeInterval
     public let inferenceDuration: TimeInterval
+    public let live: Bool
+    public let transformDuration: TimeInterval
     public let stopToReview: TimeInterval
     public let delivery: DeliveryOutcome
     public var realTimeFactor: Double? {
-        audioDuration > 0 ? inferenceDuration / audioDuration : nil
+        !live && audioDuration > 0 ? inferenceDuration / audioDuration : nil
     }
 }
 
@@ -101,8 +120,13 @@ public struct SessionMetrics: Codable, Sendable {
 @MainActor public final class SessionCoordinator: ObservableObject {
     @Published public private(set) var phase: SessionPhase = .idle
     @Published public private(set) var transcript = ""
+    @Published public private(set) var originalTranscript: String?
     @Published public private(set) var deliveryResult: DeliveryResult?
     @Published public private(set) var failure: String?
+    @Published public private(set) var grammarIssue: GrammarError?
+    public var grammarNotice: String? {
+        grammarIssue.map { $0.notice + " Used the original transcript." }
+    }
     @Published public private(set) var metrics: SessionMetrics?
     @Published public private(set) var lastTranscriptionMemory: TranscriptionMemory?
     @Published public private(set) var automaticallyStopped = false
@@ -119,7 +143,7 @@ public struct SessionMetrics: Codable, Sendable {
     private let transcriber: any Transcriber
     private let permissions: any Permissions
     private let delivery: any Delivery
-    private let transform: @Sendable (String) async throws -> String
+    private var live: LiveTranscription?
     private var configuration: SessionConfiguration?
     private var target: TargetToken?
     private var operation: Task<Void, Never>?
@@ -128,13 +152,11 @@ public struct SessionMetrics: Codable, Sendable {
     private var deliveryAuthorized = false
 
     public init(capture: any AudioCapture, transcriber: any Transcriber,
-                permissions: any Permissions, delivery: any Delivery,
-                transform: @escaping @Sendable (String) async throws -> String = { $0 }) {
+                permissions: any Permissions, delivery: any Delivery) {
         self.capture = capture
         self.transcriber = transcriber
         self.permissions = permissions
         self.delivery = delivery
-        self.transform = transform
     }
 
     public func toggle(configuration: SessionConfiguration) {
@@ -153,9 +175,11 @@ public struct SessionMetrics: Codable, Sendable {
         activeSessionID = id
         self.configuration = configuration
         transcript = ""
+        originalTranscript = nil
         deliveryResult = nil
         metrics = nil
         failure = nil
+        grammarIssue = nil
         automaticallyStopped = false
         deliveryAuthorized = true
         target = nil
@@ -169,7 +193,8 @@ public struct SessionMetrics: Codable, Sendable {
                 guard isCurrent(id) else { return }
                 try Task.checkCancellation()
                 if configuration.automaticInsertion { delivery.prepareForDictation() }
-                try await capture.start(sessionID: id) { [weak self] sessionID, message in
+                live = configuration.liveTranscriber.map(LiveTranscription.init)
+                try await capture.start(sessionID: id, onPCM: live?.receive) { [weak self] sessionID, message in
                     self?.captureFailed(sessionID: sessionID, message: message)
                 }
                 guard isCurrent(id) else {
@@ -217,16 +242,39 @@ public struct SessionMetrics: Codable, Sendable {
                 try Task.checkCancellation()
                 transition(.transcribing)
                 guard isCurrent(id) else { return }
-                let raw = try await transcriber.transcribe(audio: audio, profileURL: configuration.profileURL,
+                let raw: TranscriptionResult
+                if let live {
+                    raw = try await live.finish(timeout: configuration.workerTimeout)
+                    self.live = nil
+                } else {
+                    raw = try await transcriber.transcribe(audio: audio, profileURL: configuration.profileURL,
                                                            timeout: configuration.workerTimeout)
+                }
                 guard isCurrent(id) else { return }
                 try Task.checkCancellation()
                 lastTranscriptionMemory = TranscriptionMemory(peakResidentBytes: raw.peakResidentBytes)
+                let original = raw.text.trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !original.isEmpty else { throw WisperError.message("No speech was recognized. Try again closer to the microphone.") }
                 transition(.transforming)
-                let text = try await transform(raw.text).trimmingCharacters(in: .whitespacesAndNewlines)
                 guard isCurrent(id) else { return }
                 try Task.checkCancellation()
-                guard !text.isEmpty else { throw WisperError.message("No speech was recognized. Try again closer to the microphone.") }
+                let transformStart = ContinuousClock.now
+                var text = original
+                var fallback: GrammarError?
+                if let transform = configuration.transform {
+                    do {
+                        let corrected = try await transform(original).trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !corrected.isEmpty else { throw GrammarError.unsafeEdit }
+                        text = corrected
+                    } catch {
+                        guard isCurrent(id) else { return }
+                        try Task.checkCancellation()
+                        fallback = (error as? GrammarError) ?? .unavailable
+                    }
+                }
+                let transformDuration = transformStart.duration(to: .now).seconds
+                guard isCurrent(id) else { return }
+                try Task.checkCancellation()
                 transition(.deliveryPending)
                 // A cancellation queued by any phase observer gets a chance to revoke delivery.
                 await Task.yield()
@@ -241,9 +289,12 @@ public struct SessionMetrics: Codable, Sendable {
                 }
                 guard isCurrent(id) else { return }
                 try Task.checkCancellation()
+                grammarIssue = fallback
+                originalTranscript = text != original ? original : nil
                 transcript = text
                 deliveryResult = result
                 metrics = SessionMetrics(sessionID: id, audioDuration: audio.duration, inferenceDuration: raw.elapsed,
+                                         live: configuration.liveTranscriber != nil, transformDuration: transformDuration,
                                          stopToReview: stoppedAt.duration(to: .now).seconds, delivery: result.outcome)
                 finish(.completed)
             } catch {
@@ -267,6 +318,7 @@ public struct SessionMetrics: Codable, Sendable {
         cleanup = Task { [weak self] in
             guard let self else { return }
             await capture.cancel(sessionID: id)
+            await cancelLive()
             // Do not allow a new worker before the cancelled worker has been reaped.
             await previousOperation?.value
             transcript = ""
@@ -285,8 +337,10 @@ public struct SessionMetrics: Codable, Sendable {
     public func dismissResult() {
         guard !phase.isActive else { return }
         transcript = ""
+        originalTranscript = nil
         metrics = nil
         failure = nil
+        grammarIssue = nil
         deliveryResult = nil
         automaticallyStopped = false
         delivery.discardTarget()
@@ -308,6 +362,7 @@ public struct SessionMetrics: Codable, Sendable {
         cleanup = Task { [weak self] in
             guard let self else { return }
             await capture.cancel(sessionID: sessionID)
+            await cancelLive()
             await previousOperation?.value
             failure = message
             finish(.failed)
@@ -322,6 +377,11 @@ public struct SessionMetrics: Codable, Sendable {
     }
 
     private func isCurrent(_ id: UUID) -> Bool { activeSessionID == id && phase != .cancelling }
+
+    private func cancelLive() async {
+        await live?.cancel()
+        live = nil
+    }
 
     private func revoke() {
         deliveryAuthorized = false
@@ -338,6 +398,7 @@ public struct SessionMetrics: Codable, Sendable {
         revoke()
         transition(.cancelling)
         await capture.cancel(sessionID: sessionID)
+        await cancelLive()
         if error is CancellationError {
             deliveryResult = DeliveryResult(.cancelled, "Dictation cancelled.")
             finish(.cancelled)
@@ -349,6 +410,8 @@ public struct SessionMetrics: Codable, Sendable {
 
     private func finish(_ terminal: SessionPhase) {
         revoke()
+        configuration = nil
+        operation = nil
         recordingStartedAt = nil
         transition(terminal)
         transition(.idle)
@@ -360,7 +423,7 @@ public struct SessionMetrics: Codable, Sendable {
     }
 }
 
-private extension Duration {
+extension Duration {
     var seconds: Double {
         Double(components.seconds) + Double(components.attoseconds) / 1e18
     }

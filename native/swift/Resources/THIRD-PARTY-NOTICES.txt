@@ -2,7 +2,7 @@ Open Wisper Swift — third-party notices
 
 This bundle includes whisper.cpp v1.8.1 (commit
 a91dd3be72f70dd1b3cb6e252f35fa17b93f596c), including its ggml engine,
-and the OpenAI Whisper tiny.en-q5_1, base.en, and small.en model weights.
+and the bundled OpenAI Whisper model weights.
 These notices apply to those components; they do not select a license for
 the Open Wisper project's own source code.
 

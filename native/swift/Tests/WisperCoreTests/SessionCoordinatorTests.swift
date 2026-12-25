@@ -23,7 +23,9 @@ actor TestGate {
     var startGate: TestGate?
     var stopGate: TestGate?
     var failureCallback: (@MainActor @Sendable (UUID, String) -> Void)?
-    func start(sessionID: UUID, onFailure: @escaping @MainActor @Sendable (UUID, String) -> Void) async throws {
+    var onPCM: PCMHandler?
+    func start(sessionID: UUID, onPCM: PCMHandler?, onFailure: @escaping @MainActor @Sendable (UUID, String) -> Void) async throws {
+        self.onPCM = onPCM
         starts += 1
         failureCallback = onFailure
         await startGate?.wait()
@@ -68,6 +70,7 @@ actor FakeTranscriber: Transcriber {
     var available = true
     var token = TargetToken()
     var deliveredTokens: [TargetToken] = []
+    var deliveredText: [String] = []
     var gate: TestGate?
     func snapshot() -> TargetToken? { snapshots += 1; return available ? token : nil }
     func deliver(_ text: String, to token: TargetToken?) async -> DeliveryResult {
@@ -76,6 +79,7 @@ actor FakeTranscriber: Transcriber {
         guard let token else { return DeliveryResult(.blocked, "No target") }
         insertions += 1
         deliveredTokens.append(token)
+        deliveredText.append(text)
         return DeliveryResult(.insertionRequested, "Requested")
     }
     func copy(_ text: String) -> Bool { copies += 1; return true }
@@ -192,16 +196,18 @@ struct SessionCoordinatorTests {
         if stage == .finalizing { capture.stopGate = gate }
         let engine = FakeTranscriber(gate: stage == .transcribing ? gate : nil)
         let coordinator = SessionCoordinator(capture: capture, transcriber: engine, permissions: permissions,
-            delivery: delivery, transform: { text in
-                if stage == .transforming { await gate.wait() }
-                return text
-            })
+            delivery: delivery)
+        var config = configuration(insert: true)
+        config.transform = { text in
+            if stage == .transforming { await gate.wait() }
+            return text
+        }
         if stage == .deliveryPending {
             coordinator.onTransition = { [weak coordinator] phase in
                 if phase == .deliveryPending { coordinator?.requestCancel() }
             }
         }
-        coordinator.start(configuration: configuration(insert: true))
+        coordinator.start(configuration: config)
         if stage != .preparing {
             try await eventually { coordinator.phase == .recording }
             if stage != .recording { coordinator.stop() }

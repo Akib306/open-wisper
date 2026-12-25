@@ -48,16 +48,15 @@ import WisperCore
         VStack(spacing: 0) {
             titleBar
             VStack(spacing: 0) {
-                navigation.padding(.top, 12)
+                navigation.padding(.top, 12).padding(.horizontal, 16)
                 switch selectedTab {
-                case .ready: readyPanel
-                case .review: reviewPanel
+                case .ready: readyPanel.padding(.horizontal, 16)
+                case .review: reviewPanel.padding(.horizontal, 16)
                 case .settings: SettingsView(model: model)
                 }
-                footer
+                footer.padding(.horizontal, 16)
             }
-            .frame(maxWidth: 540)
-            .padding(.horizontal, 16)
+            .frame(maxWidth: 572)
             .frame(maxWidth: .infinity)
         }
         .foregroundStyle(palette.ink)
@@ -234,6 +233,16 @@ import WisperCore
                         Text(session.transcript)
                             .textSelection(.enabled)
                             .font(.system(size: 14)).lineSpacing(5)
+                        if let original = session.originalTranscript {
+                            DisclosureGroup("Original transcript") {
+                                Text(original).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            .font(.callout).foregroundStyle(palette.secondary)
+                        }
+                        if let notice = session.grammarNotice {
+                            Label(notice, systemImage: "info.circle")
+                                .font(.caption).foregroundStyle(palette.warning)
+                        }
                     } else {
                         if session.failure == nil {
                             Text("Start a dictation to add a transcript.")
@@ -288,7 +297,7 @@ import WisperCore
             HStack(spacing: 7) {
                 Circle().fill(session.phase == .recording ? palette.warning : palette.accent)
                     .frame(width: 6, height: 6).accessibilityHidden(true)
-                Text(session.phase == .recording ? "Recording" : session.phase.isActive ? session.phase.title : "Local dictation")
+                Text(footerStatus)
                     .foregroundStyle(palette.secondary)
                 Spacer(minLength: 8)
                 Text(model.shortcutLabel)
@@ -298,6 +307,17 @@ import WisperCore
             .font(.system(size: 11))
             .padding(.vertical, 9)
         }
+    }
+
+    private var footerStatus: String {
+        if session.phase == .recording {
+            return model.settings.appleSpeech == nil ? "Recording" : "Transcribing live"
+        }
+        if session.phase == .transforming && model.grammarActive { return "Checking grammar with OpenAI" }
+        if session.phase.isActive { return session.phase.title }
+        if session.grammarNotice != nil { return "Original text used" }
+        if model.settings.openAIGrammar == true && !model.grammarActive { return "Local dictation · Cleanup paused" }
+        return model.grammarActive ? "Local speech · OpenAI grammar" : "Local dictation"
     }
 
     @ViewBuilder private var recovery: some View {
@@ -352,9 +372,14 @@ private struct TranscriptionMemoryView: View {
             .accessibilityHint("Shows memory and session timing details")
             .popover(isPresented: $showsExplanation) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Maximum resident memory used by the transcription engine during its last completed run, reported by macOS when the worker exits. Includes the model and engine working memory. Excludes the app and system services. This is RSS, not Activity Monitor’s physical footprint. Kept until the next engine result or until you quit; nothing is saved to disk.")
+                    Text("Peak resident memory (RSS) of the Whisper worker, including its model. Apple’s live engines run in system services, so their peak is unavailable. The reading excludes the app and stays in memory until the next result or until you quit.")
                     if let metrics {
-                        Text(String(format: "%.1f s audio · %.1f s transcription", metrics.audioDuration, metrics.inferenceDuration))
+                        Text(String(format: metrics.live ? "%.1f s audio · %.2f s to finish live transcription" :
+                                        "%.1f s audio · %.2f s transcription", metrics.audioDuration, metrics.inferenceDuration))
+                        if metrics.transformDuration >= 0.01 {
+                            Text(String(format: "%.2f s grammar cleanup", metrics.transformDuration))
+                        }
+                        Text(String(format: "%.2f s from Stop through delivery or review", metrics.stopToReview))
                             .monospacedDigit()
                     }
                 }.font(.callout).padding(18).frame(width: 320)
@@ -367,184 +392,6 @@ private struct TranscriptionMemoryView: View {
         .foregroundStyle(secondary)
         .padding(.vertical, 7)
         .accessibilityElement(children: .contain)
-    }
-}
-
-@MainActor struct SettingsView: View {
-    @ObservedObject var model: AppModel
-    @State private var advanced = false
-    @State private var engineDetails = false
-    private var palette: PrismPalette { PrismPalette(model.settings.colorTheme) }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if let notice = model.notice {
-                    Label(notice, systemImage: "exclamationmark.triangle").foregroundStyle(palette.warning)
-                }
-                section("Appearance") {
-                    settingsPicker("Color theme", selection: Binding(
-                        get: { model.settings.colorTheme },
-                        set: { theme in
-                            var settings = model.settings
-                            settings.prismTheme = theme
-                            model.save(settings)
-                        }
-                    )) {
-                        ForEach(PrismTheme.allCases, id: \.self) { theme in
-                            Text(theme.title).tag(theme)
-                        }
-                    }
-                }
-                Divider()
-                section("Transcription engine") {
-                    settingsPicker("Local model", selection: Binding(
-                        get: { model.settings.whisperModel ?? .base }, set: { model.chooseModel($0) }
-                    )) {
-                        Text("Tiny English (fastest)").tag(WhisperModel.tiny)
-                        Text("Base English (default)").tag(WhisperModel.base)
-                        Text("Small English").tag(WhisperModel.small)
-                        Text("Custom profile…").tag(WhisperModel.custom)
-                    }
-                    Label(model.checkingEngine ? "Verifying engine and model…" : model.engineReady ? "Engine ready" : "Engine unavailable. Open details to set up.",
-                          systemImage: model.checkingEngine ? "clock" : model.engineReady ? "checkmark.circle" : "exclamationmark.triangle")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(model.checkingEngine ? palette.secondary : model.engineReady ? palette.accent : palette.warning)
-                        .fixedSize(horizontal: false, vertical: true)
-                    DisclosureGroup("Engine details", isExpanded: $engineDetails) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(model.engineDescription).foregroundStyle(model.engineReady ? palette.secondary : palette.warning)
-                                .fixedSize(horizontal: false, vertical: true)
-                            if !model.settings.engineProfilePath.isEmpty {
-                                Text(model.settings.engineProfilePath).font(.caption).foregroundStyle(palette.secondary)
-                                    .lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-                            }
-                            HStack {
-                                Button("Choose profile…") { model.chooseProfile() }
-                                Button("Verify") { model.verifyEngine() }
-                                    .disabled(model.settings.engineProfilePath.isEmpty || model.checkingEngine)
-                                if model.checkingEngine { ProgressView().controlSize(.small) }
-                            }
-                            .controlSize(.small)
-                        }
-                        .padding(.top, 8)
-                    }
-                    .font(.callout)
-                }
-                Divider()
-                section("Activation shortcut", detail: model.shortcutLabel) {
-                    settingsPicker("Key", selection: settingsBinding(\.hotkey.keyCode)) {
-                        ForEach(HotkeyCombination.supportedKeys, id: \.code) { key in Text(key.name).tag(key.code) }
-                    }
-                    LazyVGrid(columns: [GridItem(.flexible(), alignment: .leading), GridItem(.flexible(), alignment: .leading)], spacing: 10) {
-                        modifier("Command", .command)
-                        modifier("Shift", .shift)
-                        modifier("Option", .option)
-                        modifier("Control", .control)
-                    }
-                    .frame(maxWidth: 300)
-                    Text("Press once to start, again to stop.")
-                        .font(.caption).foregroundStyle(palette.secondary)
-                }
-                Divider()
-                section("Text delivery") {
-                    Toggle("Insert at cursor when dictation stops", isOn: settingsBinding(\.automaticInsertion))
-                        .toggleStyle(.switch).controlSize(.small)
-                    Label(model.permissions.accessibilityGranted ? "Accessibility allowed" : "Accessibility needed for cursor insertion",
-                          systemImage: model.permissions.accessibilityGranted ? "checkmark.circle" : "accessibility")
-                        .font(.caption)
-                        .foregroundStyle(model.permissions.accessibilityGranted ? palette.accent : palette.secondary)
-                    Text("Paste temporarily uses the clipboard and restores it only if nothing else was copied. If insertion fails, use Review or Copy.")
-                        .font(.caption).foregroundStyle(palette.secondary).fixedSize(horizontal: false, vertical: true)
-                    if model.settings.automaticInsertion && !model.permissions.accessibilityGranted {
-                        Button("Enable cursor insertion…") { model.permissions.openAccessibilitySettings() }
-                    }
-                }
-                Divider()
-                section("Permissions") {
-                    Label("Microphone: \(model.permissions.microphoneStatus)", systemImage: "mic")
-                    HStack {
-                        Button("Microphone settings…") { model.permissions.openMicrophoneSettings() }
-                        Button("Refresh") { model.refreshPermissions() }
-                    }
-                    .controlSize(.small)
-                }
-                Divider()
-                DisclosureGroup("Recording limits", isExpanded: $advanced) {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Picker("Automatic stop", selection: settingsBinding(\.maximumDuration)) {
-                            Text("1 minute").tag(60.0)
-                            Text("3 minutes").tag(180.0)
-                            Text("5 minutes").tag(300.0)
-                        }
-                        Picker("Transcription timeout", selection: settingsBinding(\.workerTimeout)) {
-                            Text("1 minute").tag(60.0)
-                            Text("2 minutes").tag(120.0)
-                            Text("5 minutes").tag(300.0)
-                        }
-                        Button("Reveal settings file") { model.revealSettings() }
-                    }
-                    .padding(.top, 8)
-                }
-                .font(.system(size: 15, weight: .semibold))
-            }
-            .font(.system(size: 13))
-            .frame(maxWidth: 540, alignment: .leading)
-            .padding(.vertical, 13)
-            .frame(maxWidth: .infinity)
-            .disabled(model.coordinator.phase.isActive)
-        }
-        .onAppear { engineDetails = !model.engineReady }
-        .onChange(of: model.engineReady) { _, ready in if !ready && !model.checkingEngine { engineDetails = true } }
-        .onChange(of: model.checkingEngine) { _, checking in if !checking && !model.engineReady { engineDetails = true } }
-    }
-
-    private func section<Content: View>(_ title: String, detail: String? = nil,
-                                        @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text(title).font(.system(size: 17, weight: .semibold)).tracking(-0.35)
-                    .accessibilityAddTraits(.isHeader)
-                if let detail {
-                    Spacer()
-                    Text(detail).font(.caption.weight(.medium)).foregroundStyle(palette.accent)
-                        .padding(.horizontal, 8).padding(.vertical, 4)
-                        .background(palette.depth, in: Capsule())
-                        .accessibilityLabel("Current shortcut: \(detail)")
-                }
-            }
-            content()
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func settingsPicker<Value: Hashable, Options: View>(
-        _ title: String, selection: Binding<Value>, @ViewBuilder options: () -> Options
-    ) -> some View {
-        HStack {
-            Text(title).accessibilityHidden(true)
-            Spacer(minLength: 8)
-            Picker(title, selection: selection, content: options)
-                .labelsHidden()
-                .pickerStyle(.menu)
-        }
-    }
-
-    private func settingsBinding<T>(_ keyPath: WritableKeyPath<AppSettings, T>) -> Binding<T> {
-        Binding(get: { model.settings[keyPath: keyPath] }, set: { value in
-            var proposed = model.settings
-            proposed[keyPath: keyPath] = value
-            model.save(proposed)
-        })
-    }
-
-    private func modifier(_ name: String, _ modifier: HotkeyModifiers) -> some View {
-        Toggle(name, isOn: Binding(get: { model.settings.hotkey.modifiers.contains(modifier) }, set: { enabled in
-            var proposed = model.settings
-            if enabled { proposed.hotkey.modifiers.insert(modifier) }
-            else { proposed.hotkey.modifiers.remove(modifier) }
-            model.save(proposed)
-        })).toggleStyle(.checkbox).font(.caption)
     }
 }
 
@@ -582,7 +429,7 @@ private struct TranscriptionMemoryView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 32).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help(session.failure ?? session.deliveryResult?.message ??
+                .buttonStyle(.plain).help(session.failure ?? session.grammarNotice ?? session.deliveryResult?.message ??
                     (setupRequired ? "Open Settings to set up the local engine" : "Open Open Wisper"))
                 .accessibilityLabel("\(title). Open Open Wisper window")
                 if session.phase == .recording {
@@ -618,20 +465,20 @@ private struct TranscriptionMemoryView: View {
         .overlay { Capsule().strokeBorder(palette.accent.opacity(0.22)).allowsHitTesting(false) }
     }
     private var title: String {
-        if session.phase == .recording { return "Listening" }
+        if session.phase == .recording { return model.settings.appleSpeech == nil ? "Listening" : "Live" }
         if session.phase == .preparing { return "Preparing" }
         if session.phase == .cancelling { return "Cancelling" }
         if session.phase == .transcribing { return "Transcribing" }
         if session.phase == .finalizing { return "Finishing" }
-        if session.phase == .transforming { return "Preparing text" }
+        if session.phase == .transforming { return model.grammarActive ? "OpenAI grammar" : "Preparing text" }
         if session.phase == .deliveryPending { return "Checking cursor" }
         if session.phase.isActive { return "Processing" }
         if feedback == .copied { return "Copied" }
         if session.needsReview { return copyFailed(session) ? "Copy failed" : session.failure != nil ? "Interrupted" : "Review" }
         if setupRequired { return "Set up engine" }
         switch feedback {
-        case .inserted: return "Inserted"
-        case .insertionRequested: return "Insertion requested"
+        case .inserted: return session.grammarNotice == nil ? "Inserted" : "Original inserted"
+        case .insertionRequested: return session.grammarNotice == nil ? "Insertion requested" : "Original text used"
         case .cancelled: return "Cancelled"
         default: return "Ready"
         }

@@ -55,8 +55,9 @@ cp "$SWIFT_DIR/Resources/THIRD-PARTY-NOTICES.txt" "$STAGED_APP/Contents/Resource
 
 PROFILE="${OPEN_WISPER_PROFILE:-$REPO_DIR/tools/engine/runtime/manifest.json}"
 "$BIN_DIR/OpenWisper" --check-profile --profile "$PROFILE"
-python3 "$REPO_DIR/tools/engine/package_models.py" "$PROFILE" "$STAGED_APP/Contents/Resources" "${OPEN_WISPER_MODEL_CACHE:-$REPO_DIR/tools/engine/runtime/models}" "$SIGNING_IDENTITY"
-for model in tiny.en-q5_1 base.en small.en; do
+MODELS=(base.en small.en)
+python3 "$REPO_DIR/tools/engine/package_models.py" "$PROFILE" "$STAGED_APP/Contents/Resources" "${OPEN_WISPER_MODEL_CACHE:-$REPO_DIR/tools/engine/runtime/models}" "$SIGNING_IDENTITY" "${MODELS[@]}"
+for model in "${MODELS[@]}"; do
   "$BIN_DIR/OpenWisper" --check-profile --profile "$STAGED_APP/Contents/Resources/engine-profile-$model.json"
 done
 codesign --force --sign "$SIGNING_IDENTITY" --identifier dev.akib.openwisper.swift "$STAGED_APP"

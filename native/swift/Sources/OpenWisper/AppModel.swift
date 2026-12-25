@@ -20,6 +20,12 @@ extension WhisperTranscriber: Transcriber {}
     @Published var engineDescription = "Choose a local engine profile to get started."
     @Published var engineReady = false
     @Published var checkingEngine = false
+    @Published private(set) var needsAppleDownload = false
+    private var appleTranscriber: AppleLiveTranscriber?
+    private let keyStore = OpenAIKeyStore()
+    private var grammarClient: OpenAIGrammar?
+    @Published private(set) var changingKey = false
+    @Published private(set) var keyNotice: String?
     @Published var permissionRefresh = 0
     var onPhase: ((SessionPhase) -> Void)?
     var onNeedsSetup: (() -> Void)?
@@ -37,8 +43,11 @@ extension WhisperTranscriber: Transcriber {}
         var loadError: String?
         do { if !preview { initial = try store.load() } }
         catch { loadError = "Settings could not be loaded. Your file has been preserved. \(error.localizedDescription)" }
-        if let profileURL { initial.engineProfilePath = profileURL.path; initial.whisperModel = .custom }
-        else { initial.resolveModelProfile(resources: Bundle.main.resourceURL) }
+        if let profileURL {
+            initial.engineProfilePath = profileURL.path
+            initial.whisperModel = .custom
+            initial.appleSpeech = nil
+        } else { initial.resolveModelProfile(resources: Bundle.main.resourceURL) }
         self.settings = initial
         self.notice = loadError
         self.settingsWritable = loadError == nil
@@ -50,6 +59,11 @@ extension WhisperTranscriber: Transcriber {}
                                               permissions: permissions, delivery: AccessibilityDelivery())
         capture.onDurationLimit = { [weak coordinator] id in coordinator?.recordingLimitReached(sessionID: id) }
         coordinator.onTransition = { [weak self] phase in
+            if phase == .completed, self?.coordinator.grammarIssue == .authentication {
+                // Don't keep sending transcripts to a provider that rejected this key.
+                self?.grammarClient = nil
+                self?.keyNotice = "OpenAI rejected the key. Replace it or turn cleanup off and back on to retry."
+            }
             self?.objectWillChange.send()
             self?.onPhase?(phase)
         }
@@ -65,6 +79,9 @@ extension WhisperTranscriber: Transcriber {}
                 try hotkeys.replace(with: initial.hotkey)
             } catch { self.notice = error.localizedDescription }
             verifyEngine()
+            // Resolve once per launch only for opt-in users. A Keychain
+            // authorization dialog must never be part of each dictation.
+            if settings.openAIGrammar == true { enableGrammar() }
             Task { [weak self] in
                 do { _ = try await Task.detached(priority: .utility) { try WhisperTranscriber.recoverStaleSessions() }.value }
                 catch { self?.notice = "Some old temporary audio could not be safely cleaned up. See the Swift README’s recovery instructions." }
@@ -73,24 +90,80 @@ extension WhisperTranscriber: Transcriber {}
     }
 
     var shortcutLabel: String { hotkeys?.combination?.displayName ?? settings.hotkey.displayName }
+    var grammarActive: Bool { settings.openAIGrammar == true && (preview || grammarClient != nil) }
 
     func toggle() {
         if coordinator.phase == .recording { coordinator.stop(); return }
         guard !coordinator.phase.isActive else { return }
-        guard engineReady else {
-            notice = "Choose and verify an engine profile in Settings before recording."
+        guard engineReady, preview || settings.appleSpeech == appleTranscriber?.model else {
+            notice = "Finish setting up the local model in Settings before recording."
             settingsOpen = true
             onNeedsSetup?()
             return
         }
         notice = nil
-        coordinator.start(configuration: SessionConfiguration(profileURL: URL(fileURLWithPath: settings.engineProfilePath),
-                                                               workerTimeout: settings.workerTimeout,
-                                                               maximumDuration: settings.maximumDuration,
-                                                               automaticInsertion: settings.automaticInsertion))
+        var configuration = SessionConfiguration(profileURL: URL(fileURLWithPath: settings.engineProfilePath),
+                                                  workerTimeout: settings.workerTimeout,
+                                                  maximumDuration: settings.maximumDuration,
+                                                  automaticInsertion: settings.automaticInsertion)
+        configuration.liveTranscriber = appleTranscriber
+        if !preview, settings.openAIGrammar == true {
+            configuration.transform = { [grammarClient] text in
+                guard let grammarClient else { throw GrammarError.unavailable }
+                return try await grammarClient.correct(text)
+            }
+        }
+        coordinator.start(configuration: configuration)
     }
 
     func cancel() { coordinator.requestCancel() }
+
+    func enableGrammar(key: String? = nil) {
+        guard !preview, !changingKey, !coordinator.phase.isActive, settingsWritable else { return }
+        changingKey = true
+        keyNotice = nil
+        Task {
+            defer { changingKey = false }
+            do {
+                let value: String
+                if let key { value = key.trimmingCharacters(in: .whitespacesAndNewlines) }
+                else { value = try await keyStore.load() }
+                let client = try OpenAIGrammar(key: value)
+                if key != nil { try await keyStore.save(value) }
+                if settings.openAIGrammar != true {
+                    var proposed = settings
+                    proposed.openAIGrammar = true
+                    save(proposed)
+                }
+                if settings.openAIGrammar == true { grammarClient = client }
+            } catch {
+                keyNotice = (error as? WisperError)?.localizedDescription ?? "Couldn’t access the OpenAI key."
+            }
+        }
+    }
+
+    func disableGrammar(removeKey: Bool = false) {
+        guard !preview, !changingKey, !coordinator.phase.isActive else { return }
+        var proposed = settings
+        proposed.openAIGrammar = false
+        save(proposed)
+        guard settings.openAIGrammar == false else { return }
+        grammarClient = nil
+        keyNotice = nil
+        guard removeKey else { return }
+        changingKey = true
+        Task {
+            defer { changingKey = false }
+            do {
+                try await keyStore.remove()
+                var updated = settings
+                updated.openAIGrammar = nil
+                save(updated)
+            } catch {
+                keyNotice = "Grammar cleanup is off. Couldn’t delete the key from Keychain."
+            }
+        }
+    }
 
     func save(_ proposed: AppSettings) {
         if preview { settings = proposed; return }
@@ -102,7 +175,8 @@ extension WhisperTranscriber: Transcriber {}
             } else {
                 try store.save(proposed)
             }
-            let profileChanged = proposed.engineProfilePath != settings.engineProfilePath
+            let profileChanged = proposed.engineProfilePath != settings.engineProfilePath ||
+                proposed.appleSpeech != settings.appleSpeech
             settings = proposed
             notice = nil
             if profileChanged { verifyEngine() }
@@ -120,6 +194,7 @@ extension WhisperTranscriber: Transcriber {}
         var updated = settings
         updated.engineProfilePath = url.path
         updated.whisperModel = .custom
+        updated.appleSpeech = nil
         save(updated)
     }
 
@@ -127,15 +202,45 @@ extension WhisperTranscriber: Transcriber {}
         if model == .custom { chooseProfile(); return }
         var updated = settings
         updated.whisperModel = model
+        updated.appleSpeech = nil
         updated.resolveModelProfile(resources: Bundle.main.resourceURL)
         save(updated)
     }
 
-    func verifyEngine() {
+    func verifyEngine(install: Bool = false) {
         verification?.cancel()
         hashVerification?.cancel()
+        appleTranscriber = nil
+        needsAppleDownload = false
         engineReady = false
         checkingEngine = false
+        if let model = settings.appleSpeech {
+            guard !preview else { engineReady = true; return }
+            checkingEngine = true
+            engineDescription = install ? "Downloading English speech model…" : "Checking Apple speech model…"
+            verification = Task { [weak self] in
+                do {
+                    let transcriber = try await AppleLiveTranscriber.prepare(model, install: install)
+                    guard let self, !Task.isCancelled else { return }
+                    self.appleTranscriber = transcriber
+                    self.engineReady = transcriber != nil
+                    self.needsAppleDownload = transcriber == nil
+                    if let locale = transcriber?.locale {
+                        let name = Locale.current.localizedString(forIdentifier: locale.identifier) ?? "English"
+                        self.engineDescription = "\(name) · Transcribes on your Mac as you speak."
+                    } else {
+                        self.engineDescription = "Download the English model from Apple once to transcribe on this Mac."
+                    }
+                    self.checkingEngine = false
+                } catch {
+                    guard let self, !Task.isCancelled else { return }
+                    self.engineDescription = (error as? WisperError)?.localizedDescription ??
+                        "Couldn’t set up Apple speech. Check your connection and try again, or choose Whisper."
+                    self.checkingEngine = false
+                }
+            }
+            return
+        }
         guard !settings.engineProfilePath.isEmpty else {
             engineDescription = "Choose a local engine profile to get started."
             return

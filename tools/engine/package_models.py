@@ -56,12 +56,17 @@ def check_dependencies(executable):
                 f"Engine depends on an external library: {dependency}. Package a system-library-only engine.")
 
 
-def package(profile_path, destination, cache, signing_identity=None):
+def package(profile_path, destination, cache, signing_identity=None, model_names=None):
+    # Each app can select a subset of the pinned models. Keep the full
+    # catalog as the default for existing callers.
+    names = tuple(MODELS if model_names is None else model_names)
+    require(names and len(names) == len(set(names)) and set(names) <= MODELS.keys(),
+            "Choose one or more distinct models from the model catalog.")
     profile = json.loads(profile_path.read_text())
     executable = (profile_path.parent / profile["executable"]["path"]).resolve()
     require(digest(executable) == profile["executable"]["sha256"], "Source engine hash changed.")
     check_dependencies(executable)
-    models = {name: cached_model(name, expected, cache) for name, expected in MODELS.items()}
+    models = {name: cached_model(name, MODELS[name], cache) for name in names}
     destination.mkdir(parents=True, exist_ok=True)
     packaged_engine = destination.parent / "MacOS" / "whisper-cli"
     packaged_engine.parent.mkdir(parents=True, exist_ok=True)
@@ -90,7 +95,8 @@ def package(profile_path, destination, cache, signing_identity=None):
 
 if __name__ == "__main__":
     try:
-        require(len(sys.argv) == 5, "Usage: package_models.py PROFILE RESOURCES CACHE SIGNING_IDENTITY")
-        package(*(Path(value).resolve() for value in sys.argv[1:4]), signing_identity=sys.argv[4])
+        require(len(sys.argv) >= 5, "Usage: package_models.py PROFILE RESOURCES CACHE SIGNING_IDENTITY [MODEL ...]")
+        package(*(Path(value).resolve() for value in sys.argv[1:4]), signing_identity=sys.argv[4],
+                model_names=sys.argv[5:] or None)
     except (OSError, ValueError, KeyError, subprocess.CalledProcessError) as error:
         raise SystemExit(f"Model packaging: {error}")

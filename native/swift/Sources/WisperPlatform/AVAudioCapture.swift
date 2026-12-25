@@ -24,7 +24,7 @@ public final class AVAudioCapture {
 
     deinit { worker.shutdown() }
 
-    public func start(sessionID: UUID,
+    public func start(sessionID: UUID, onPCM: PCMHandler? = nil,
                       onFailure: @escaping @MainActor @Sendable (UUID, String) -> Void) async throws {
         if let previous = request {
             if let cancellation = previous.cancellation {
@@ -48,7 +48,7 @@ public final class AVAudioCapture {
         let worker = worker
         let begin = Task {
             try Task.checkCancellation()
-            try await worker.start(token: token, onFailure: { [weak self] message in
+            try await worker.start(token: token, onPCM: onPCM, onFailure: { [weak self] message in
                 guard let self, let current = self.request,
                       current.token == token, !current.cancelled, !current.ended else { return }
                 current.failure = message
@@ -173,14 +173,14 @@ private final class AudioCaptureWorker: @unchecked Sendable {
         self.workspaceNotifications = workspaceNotifications
     }
 
-    func start(token: AudioCaptureToken,
+    func start(token: AudioCaptureToken, onPCM: PCMHandler?,
                onFailure: @escaping @MainActor @Sendable (String) -> Void,
                onLevel: @escaping @MainActor @Sendable (Float) -> Void,
                onLimit: @escaping @MainActor @Sendable () -> Void) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             queue.async {
                 do {
-                    try self.begin(token: token, onFailure: onFailure, onLevel: onLevel, onLimit: onLimit)
+                    try self.begin(token: token, onPCM: onPCM, onFailure: onFailure, onLevel: onLevel, onLimit: onLimit)
                     continuation.resume()
                 } catch { continuation.resume(throwing: error) }
             }
@@ -231,7 +231,7 @@ private final class AudioCaptureWorker: @unchecked Sendable {
         }
     }
 
-    private func begin(token: AudioCaptureToken,
+    private func begin(token: AudioCaptureToken, onPCM: PCMHandler?,
                        onFailure: @escaping @MainActor @Sendable (String) -> Void,
                        onLevel: @escaping @MainActor @Sendable (Float) -> Void,
                        onLimit: @escaping @MainActor @Sendable () -> Void) throws {
@@ -254,7 +254,7 @@ private final class AudioCaptureWorker: @unchecked Sendable {
         let ring = try AudioRingHandle(channels: format.channelCount,
                                        maximumFrames: UInt64((format.sampleRate * PCM16AudioConverter.maximumDuration).rounded(.down)))
         let converter = try PCM16AudioConverter(inputSampleRate: format.sampleRate,
-                                                channelCount: Int(format.channelCount))
+                                                channelCount: Int(format.channelCount), onPCM: onPCM)
         let current = AudioCaptureSession(token: token, engine: engine, input: input,
                                            ring: ring, converter: converter,
                                            channels: Int(format.channelCount),

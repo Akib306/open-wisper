@@ -1,8 +1,8 @@
 # Shared local speech engine
 
-The Swift and Rust apps use whisper.cpp **v1.8.1**, commit `a91dd3be72f70dd1b3cb6e252f35fa17b93f596c`, English, CPU with Apple Accelerate, four threads, and one short-lived process per utterance. Packaging includes **tiny.en-q5_1**, **base.en** (the app default), and **small.en**. The Settings picker persists the offline model choice; existing explicit custom profiles remain supported.
+The Swift and Rust apps use whisper.cpp **v1.8.1**, commit `a91dd3be72f70dd1b3cb6e252f35fa17b93f596c`, English, CPU with Apple Accelerate, four threads, and one short-lived process per utterance. Swift build 5 bundles **base.en** (default) and **small.en**. Rust also bundles **tiny.en-q5_1**. The Settings picker persists the offline model choice; existing explicit custom profiles remain supported.
 
-Model selection remains **experimental**. No controlled comparative accuracy, latency, or memory results are claimed. The bootstrap provisioner still creates/verifies a `small.en` source profile; the packager uses that profile's engine to create all three bundled profiles.
+Model selection remains **experimental**. No controlled comparative accuracy, latency, or memory results are claimed. The bootstrap provisioner still creates/verifies a `small.en` source profile; the packager uses that profile’s engine to create each app’s bundled profiles.
 
 From the repository root:
 
@@ -12,7 +12,7 @@ python3 tools/engine/provision.py
 
 This verifies the recorded hashes in `tools/engine/runtime/manifest.json`. If the manifest is absent, the provisioner can create it from a pinned checkout and existing build under `tools/engine/runtime/whisper.cpp` and the verified model under `tools/engine/runtime/models`. The same cache serves both native builds without account authentication.
 
-To refresh an existing tiny bootstrap profile, use `python3 tools/engine/provision.py --build --refresh`. This downloads the pinned `small.en` weights if missing and replaces the bootstrap manifest; keep the previous manifest and tiny weights if you want rollback. A plain provisioning verification deliberately rejects an old-model manifest instead of silently changing it. The Swift runtime itself accepts all three supported model names.
+To refresh an existing tiny bootstrap profile, use `python3 tools/engine/provision.py --build --refresh`. This downloads the pinned `small.en` weights if missing and replaces the bootstrap manifest; keep the previous manifest and tiny weights if you want rollback. A plain provisioning verification deliberately rejects an old-model manifest instead of silently changing it. The Swift runtime accepts Base and Small profiles.
 
 If the artifacts are absent, install the ordinary Xcode command-line tools and CMake first, then explicitly build and provision:
 
@@ -20,7 +20,7 @@ If the artifacts are absent, install the ordinary Xcode command-line tools and C
 python3 tools/engine/provision.py --build
 ```
 
-This provisioning mode may download missing public engine source and bootstrap model files. Packaging also downloads any missing models into `tools/engine/runtime/models` (override with `OPEN_WISPER_MODEL_CACHE`), using a pinned HTTPS revision and verified SHA-256. Existing modified/wrong-version checkouts are rejected, not reset. The running application never downloads an engine or model. Subsequent packaging uses the verified cache without logins or repeated downloads.
+This provisioning mode may download missing public engine source and bootstrap model files. Packaging also downloads any missing models into `tools/engine/runtime/models` (override with `OPEN_WISPER_MODEL_CACHE`), using a pinned HTTPS revision and verified SHA-256. Existing modified/wrong-version checkouts are rejected, not reset. Neither app downloads Whisper weights at runtime. The Swift app can ask macOS to install Apple speech assets on request. Subsequent packaging uses the verified cache without logins or repeated downloads.
 
 For a complete existing offline profile:
 
@@ -32,7 +32,7 @@ Imported paths are made absolute and their hashes checked. This imports a declar
 
 ## Manifest v1
 
-All fields are required. The runtime schema accepts English `tiny.en-q5_1`, `base.en`, and `small.en` profiles with CPU/CPU-Accelerate configurations:
+All fields are required. Both apps accept English `base.en` and `small.en` profiles with CPU/CPU-Accelerate configurations. Rust also accepts `tiny.en-q5_1`.
 
 - `schemaVersion`: `1`.
 - `engine`, `sourceVersion`, `sourceCommit`: `whisper.cpp`, `v1.8.1`, and the exact commit above.
@@ -50,4 +50,4 @@ The `base.en` SHA-256 is `a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897a
 
 Artifact files must be ordinary readable files and cannot be group/world-writable. Packaged models use mode `0644`; the worker uses `0755`. Arbitrary symlink traversal is rejected by the runtime; macOS's fixed `/var`, `/tmp`, and `/etc` aliases are supported. Bundled manifests retain relative paths to the model in Resources and the worker in MacOS, so moving the app does not break them. Packaging rejects non-system dynamic dependencies. The nested worker is signed before its final hash is recorded; provenance retains the original source-engine hash. The outer bundle is signed last and verified recursively before replacing the stopped app.
 
-whisper.cpp and the referenced Whisper models use MIT licenses. Swift packaging includes their full notices in `Contents/Resources/THIRD-PARTY-NOTICES.txt`, from [the checked-in notice file](../../native/swift/Resources/THIRD-PARTY-NOTICES.txt); retain these when distributing their artifacts. No project-wide distribution license is selected here. The default app bundle copies all three models and the engine; it no longer depends on source artifacts remaining on the developer's machine.
+whisper.cpp and the referenced Whisper models use MIT licenses. Swift packaging includes their full notices in `Contents/Resources/THIRD-PARTY-NOTICES.txt`, from [the checked-in notice file](../../native/swift/Resources/THIRD-PARTY-NOTICES.txt); retain these when distributing their artifacts. No project-wide distribution license is selected here. Each app bundle includes its selected models and the engine, so source artifacts can stay on the developer’s machine.

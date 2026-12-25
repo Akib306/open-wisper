@@ -39,11 +39,12 @@ struct EngineManifestTests {
         #expect(throws: EngineError.integrityMismatch) { try EngineManifest.loadValidated(from: fixture.profile) }
     }
 
-    @Test func unsupportedModelIsRejected() throws {
+    @Test(arguments: ["medium.en", "tiny.en-q5_1"])
+    func unsupportedModelIsRejected(name: String) throws {
         let fixture = try EngineFixture()
         try fixture.writeManifest {
             var model = $0["model"] as! [String: Any]
-            model["name"] = "medium.en"
+            model["name"] = name
             $0["model"] = model
         }
         #expect(throws: EngineError.invalidManifest) { try EngineManifest.load(from: fixture.profile) }

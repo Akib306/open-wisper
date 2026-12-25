@@ -13,13 +13,17 @@ import WisperCore
     static func configureEngine(_ model: AppModel, state: String) throws {
         switch state {
         case "ready": break
+        case "apple", "apple-grammar":
+            model.settings.appleSpeech = .speech
+            model.engineDescription = "English (Canada) · Transcribes on your Mac as you speak."
+            model.settings.openAIGrammar = state == "apple-grammar" ? true : nil
         case "missing", "checking", "failed":
             model.engineReady = false
             model.checkingEngine = state == "checking"
             model.engineDescription = state == "checking" ? "Verifying engine and model…" :
                 state == "missing" ? "Choose a local engine profile to get started." :
                 "The selected engine profile is unavailable. Choose another profile and verify it."
-        default: throw WisperError.message("Preview engine must be ready, missing, checking, or failed.")
+        default: throw WisperError.message("Preview engine must be ready, apple, apple-grammar, missing, checking, or failed.")
         }
     }
 
@@ -67,7 +71,7 @@ import WisperCore
 }
 
 @MainActor private final class PreviewCapture: AudioCapture {
-    func start(sessionID: UUID, onFailure: @escaping @MainActor @Sendable (UUID, String) -> Void) async throws {}
+    func start(sessionID: UUID, onPCM: PCMHandler?, onFailure: @escaping @MainActor @Sendable (UUID, String) -> Void) async throws {}
     func stop(sessionID: UUID) async throws -> RecordedAudio { RecordedAudio(wavData: Data(), duration: 12) }
     func cancel(sessionID: UUID) async {}
 }

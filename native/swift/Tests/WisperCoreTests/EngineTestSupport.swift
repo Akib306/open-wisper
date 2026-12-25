@@ -42,7 +42,7 @@ final class EngineFixture: @unchecked Sendable {
         return [
             "schemaVersion": 1, "engine": "whisper.cpp", "sourceVersion": "v1.8.1", "sourceCommit": EngineManifest.pinnedCommit,
             "executable": ["path": executable.lastPathComponent, "sha256": try Self.digest(executable)],
-            "model": ["path": model.lastPathComponent, "sha256": try Self.digest(model), "name": "tiny.en-q5_1",
+            "model": ["path": model.lastPathComponent, "sha256": try Self.digest(model), "name": "base.en",
                       "license": "MIT", "licenseURL": "https://github.com/openai/whisper/blob/main/LICENSE"],
             "architecture": EngineManifest.hostArchitecture, "buildFlags": flags.keys.sorted().map { "-D\($0)=\(flags[$0]!)" },
             "threads": 4, "acceleration": "cpu-accelerate", "decodeArguments": EngineManifest.decodingArguments,

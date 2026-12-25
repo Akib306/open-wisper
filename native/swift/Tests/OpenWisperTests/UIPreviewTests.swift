@@ -49,4 +49,16 @@ struct UIPreviewTests {
     @Test func invalidFixtureIsRejected() async {
         await #expect(throws: WisperError.self) { try await UIPreview.session(state: "unknown") }
     }
+
+    @Test func liveAndGrammarPreviewNeverLoadsOrSavesAKey() throws {
+        let model = AppModel(preview: true)
+        try UIPreview.configureEngine(model, state: "apple-grammar")
+        #expect(model.settings.appleSpeech == .speech && model.grammarActive)
+        model.enableGrammar(key: "preview-only")
+        model.disableGrammar(removeKey: true)
+        #expect(!model.changingKey && model.keyNotice == nil)
+        #expect(model.settings.openAIGrammar == true)
+        model.chooseModel(.small)
+        #expect(model.settings.appleSpeech == nil && model.settings.whisperModel == .small)
+    }
 }

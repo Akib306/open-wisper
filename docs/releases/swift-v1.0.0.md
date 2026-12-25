@@ -1,6 +1,22 @@
 # Open Wisper Swift 1.0.0
 
-**Current prerelease:** [Open Wisper Swift 1.0.0-rc.4](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.4).
+**Latest local package is 1.0.0-rc.5.** The current GitHub prerelease is [Open Wisper Swift 1.0.0-rc.4](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.4).
+
+## Fifth candidate — December 25, 2026
+
+The Apple Silicon ZIP includes Whisper Base English and Small English for macOS 14 and later. Apple Speech and Apple Dictation are available on macOS 26 and later. Grammar cleanup is optional and uses a personal OpenAI API key. [Install and usage guide](../../native/swift/README.md) · [Changelog](../../native/swift/CHANGELOG.md)
+
+Local assets are in `native/swift/dist/swift-v1.0.0-rc.5/`.
+
+| Artifact | Identity |
+| --- | --- |
+| App archive | `Open-Wisper-Swift-1.0.0-rc.5-macos-arm64.zip` · 581,026,588 bytes |
+| Archive SHA-256 | `95d67321275a6a5324746d56313a6153ccc6982423fbf69a0b9d8c6b765fef46` |
+| App executable SHA-256 | `2ae86ef4bda81d94c3ecece84aa510bf6de13965ceaf464fe5b4c11531d35cc9` |
+| Bundle metadata | 1.0.0 / build 5, `dev.akib.openwisper.swift` |
+| Companion assets | `SHA256SUMS.txt`, `BUILD-INFO.json` |
+
+Fresh extraction passed strict ad-hoc signature verification, architecture and version checks, and offline transcription with both bundled Whisper profiles. All 136 Swift tests and 10 packaging tests passed. [Verification details](../swift-status.md#fifth-candidate-packaging--december-25-2026)
 
 ## Fourth candidate — December 7, 2026
 
@@ -69,7 +85,8 @@ The archive was created with macOS `ditto --keepParent` from the already validat
 
 - A macOS 14+ menu-bar app, initially validated on Apple Silicon, with a configurable toggle shortcut (default Command–Shift–Space).
 - Explicit microphone capture, a nonactivating solid petrol bottom pill, and a separate Pebble window for Settings and transcript review. Stop and Cancel work without activating the window; completion does not take focus.
-- Offline English transcription using pinned whisper.cpp v1.8.1, CPU/Apple Accelerate, four threads, and a short-lived worker. Settings selects `tiny.en-q5_1`, `base.en` (default), `small.en`, or an explicitly chosen custom profile. Model quality/performance comparisons remain experimental.
+- Offline English transcription using pinned whisper.cpp v1.8.1, CPU/Apple Accelerate, four threads, and a short-lived worker. In rc.5, Settings offers `base.en` (default), `small.en`, or an explicitly chosen custom profile. Earlier candidates also offered Tiny.
+- Live Apple Speech and Apple Dictation on macOS 26 or later in rc.5. Optional post-dictation grammar cleanup sends the final transcript to OpenAI and is off by default. [Model comparison](../../native/swift/SpeechModels.md)
 - Cursor insertion enabled by default, with target/selection captured at Stop and revalidated before delivery. Native fields use selected-text replacement where supported; web fields use one guarded Paste. Unsafe or unavailable destinations offer Review/Copy. An insertion request is not a verified edit.
 - Cancellation, automatic recording limits (five minutes maximum), worker deadlines and kill escalation, bounded PCM/output buffers, private temporary WAVs, stale-session recovery, versioned atomic settings, and retained engine peak-RSS reporting.
 
@@ -106,7 +123,7 @@ bash native/swift/scripts/build-app.sh
 codesign --verify --deep --strict 'native/swift/dist/Open Wisper Swift.app'
 ```
 
-The build script validates all three packaged model profiles and the final signature before replacing its output. It stages at `native/swift/dist`; it does not install over `/Applications` or launch the app. Missing cached models require a one-time public HTTPS download during packaging. Installed dictation needs no network or model download. Source engine/model provenance and hashes are documented in the [engine guide](../../tools/engine/README.md).
+The build script validates both packaged Whisper profiles and the final signature before replacing its output. Its default output is under `native/swift/dist`. Missing cached models require a one-time public HTTPS download during packaging. Bundled Whisper works offline immediately. The Apple engines may need a one-time download of English language assets. [Engine provenance and hashes](../../tools/engine/README.md)
 
 Automated results and artifact identity from this pass are recorded in the current entry in [Swift verification status](../swift-status.md). A sandbox compiler-cache failure is an environment failure, not a passing or failing app test; use a test environment with the compiler caches and AppKit/pasteboard services available. Do not disable assertions or relax deadlines to obtain a pass.
 
@@ -114,11 +131,11 @@ To package a verified bundle for a GitHub release, preserve the app bundle with 
 
 ```sh
 cd native/swift/dist
-ditto -c -k --sequesterRsrc --keepParent 'Open Wisper Swift.app' Open-Wisper-Swift-1.0.0-rc.1-macos-arm64.zip
-shasum -a 256 Open-Wisper-Swift-1.0.0-rc.1-macos-arm64.zip > SHA256SUMS.txt
+ditto -c -k --sequesterRsrc --keepParent 'Open Wisper Swift.app' Open-Wisper-Swift-1.0.0-rc.5-macos-arm64.zip
+shasum -a 256 Open-Wisper-Swift-1.0.0-rc.5-macos-arm64.zip > SHA256SUMS.txt
 ```
 
-Before publishing, freshly extract the archive, verify its signature and all three profiles, and compare executable identity with the tested build. Upload the ZIP and checksum as release assets; verify GitHub's uploaded size/digest and the anonymous download. Use a new version/tag for changed bytes rather than replacing an existing release asset.
+Before publishing, freshly extract the archive, verify its signature and every bundled profile, and compare the executable checksum with the tested build. Upload the ZIP and checksum as release assets, then verify GitHub's reported size and digest and test the anonymous download. Use a new version and tag for changed bytes.
 
 ## Final live acceptance
 
@@ -137,7 +154,7 @@ The previously reported intermittent Copy fallback remains **unconfirmed**. The 
 
 ## Privacy, updates, and recovery
 
-No account, API key, subscription, login, or MFA is required: **zero account-authentication prompts**. A fresh app requests microphone access when recording, plus one explicit Accessibility setup flow for insertion. Review-only mode needs no Accessibility access. Carbon shortcuts need no Input Monitoring; basic dictation needs no Screen Recording, Automation, or Speech Recognition permission.
+Local dictation requires zero account logins or MFA prompts. A fresh app requests microphone access when recording, plus one Accessibility setup flow for insertion. Review-only mode needs no Accessibility access. Optional grammar cleanup requires an OpenAI API key. Getting a new key may require one provider sign-in with its required MFA. [Grammar cleanup and privacy](../../native/swift/README.md#live-transcription-and-grammar-cleanup)
 
 Signing remains ad hoc by the user's decision. A rebuild can change code identity and require renewed OS permission; macOS may ask for Touch ID/password in Privacy settings. Batch installation and verification around one final build rather than repeated rebuild/permission cycles. Do not repeat previously unsuccessful permission toggle/restart loops. No TCC reset, certificate enrollment, or updater setup belongs to this release. [Update/signing decisions](../macos-updates.md) remain in force; Sparkle stays deferred until Rust and UI polish.
 
@@ -147,6 +164,6 @@ For an eventual installation, preserve any wanted transcript, quit the existing 
 
 ## Release boundary and Rust
 
-Hold/Fn-only shortcuts, device selection, VAD/streaming/resident inference, multilingual profiles, history, snippets/rewrite, launch-at-login, OTA updates, notarized public distribution, and controlled language/engine benchmarks remain outside Swift v1. The preview is downloadable while the declared live matrix remains pending; it is not a fully accepted stable release. The upstream whisper.cpp public security-advisory API returned no published entries on November 14, 2026; this is a check of that inventory, not a complete vulnerability assessment. A project-wide source distribution license remains unselected; the bundled third-party notices are included.
+Hold/Fn-only shortcuts, device selection, VAD, streaming Whisper inference, multilingual profiles, history, snippets, launch-at-login, OTA updates, and notarized distribution remain outside Swift v1. The live acceptance matrix remains pending. The upstream whisper.cpp public security-advisory API returned no published entries on November 14, 2026. A project-wide source distribution license remains unselected. The app includes notices for bundled third-party assets.
 
-Each prerelease has a matching source tag and its own archive and checksum. The first candidate is `swift-v1.0.0-rc.1`, the UI update is `swift-v1.0.0-rc.2`, and the Chrome fix is `swift-v1.0.0-rc.3`. The `swift-v1.0.0` tag is reserved for stable acceptance. See the [Rust handoff](../rust-handoff.md) for the independent implementation track.
+Each published prerelease has a matching source tag, archive and checksum. The `swift-v1.0.0` tag is reserved for stable acceptance. See the [Rust handoff](../rust-handoff.md) for the independent implementation track.

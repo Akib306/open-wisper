@@ -76,7 +76,7 @@ struct IndicatorLifecycleTests {
 }
 
 @MainActor private final class PillCapture: AudioCapture {
-    func start(sessionID: UUID, onFailure: @escaping @MainActor @Sendable (UUID, String) -> Void) async throws {}
+    func start(sessionID: UUID, onPCM: PCMHandler?, onFailure: @escaping @MainActor @Sendable (UUID, String) -> Void) async throws {}
     func stop(sessionID: UUID) async throws -> RecordedAudio { RecordedAudio(wavData: Data(), duration: 1) }
     func cancel(sessionID: UUID) async {}
 }

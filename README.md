@@ -1,6 +1,6 @@
 # Open Wisper
 
-Offline English dictation for macOS. Press a shortcut to record, then press it again to insert the transcript at your cursor. Everything runs on your Mac, with no account required.
+English dictation for macOS. Press a shortcut to record, then press it again to insert the transcript at your cursor. Speech recognition runs on your Mac with no account required.
 
 ## Download for macOS
 
@@ -14,6 +14,12 @@ Requires an **Apple Silicon Mac** (M-series) and **macOS 14 or later**. The appr
 4. Put your cursor in a text field. Press **Command–Shift–Space** to start recording and press it again to stop. You can change the shortcut in Settings. If the field cannot receive the transcript, the app offers Review and Copy.
 
 [Release notes and SHA-256 checksum](https://github.com/Akib306/open-wisper/releases/tag/swift-v1.0.0-rc.4) · [Swift install and usage guide](native/swift/README.md) · [Swift changelog](native/swift/CHANGELOG.md)
+
+## Swift 1.0.0-rc.5
+
+The locally packaged candidate adds live, on-device Apple Speech and Apple Dictation on macOS 26 or later. Whisper works on macOS 14 or later and bundles Base English and Small English. Optional grammar cleanup sends the final transcript to OpenAI using your API key and is off by default.
+
+[Build and packaging instructions](native/swift/README.md#build-from-source-developers) · [Model comparison](native/swift/SpeechModels.md) · [Candidate verification and checksum](docs/releases/swift-v1.0.0.md#fifth-candidate--december-25-2026)
 
 ## Project guides
 

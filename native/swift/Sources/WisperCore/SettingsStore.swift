@@ -34,10 +34,24 @@ public struct HotkeyCombination: Codable, Equatable, Sendable {
 }
 
 public enum WhisperModel: String, Codable, Sendable, CaseIterable {
-    case tiny = "tiny.en-q5_1"
     case base = "base.en"
     case small = "small.en"
     case custom
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        let name = try container.decode(String.self)
+        // Keep the rest of a pre-build-5 settings file when Tiny was selected.
+        if name == "tiny.en-q5_1" { self = .base; return }
+        guard let model = Self(rawValue: name) else {
+            throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown Whisper model.")
+        }
+        self = model
+    }
+}
+
+public enum AppleSpeechModel: String, Codable, Sendable {
+    case dictation, speech
 }
 
 public enum PrismTheme: String, Codable, Sendable, CaseIterable {
@@ -60,6 +74,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var version = 2
     public var engineProfilePath = ""
     public var whisperModel: WhisperModel?
+    // A missing selection keeps existing Whisper settings and offline behavior.
+    public var appleSpeech: AppleSpeechModel?
+    public var openAIGrammar: Bool?
     public var hotkey = HotkeyCombination()
     public var automaticInsertion = true
     public var workerTimeout: TimeInterval = 120
@@ -73,7 +90,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
 
     public mutating func resolveModelProfile(resources: URL?) {
         if whisperModel == nil {
-            whisperModel = engineProfilePath.isEmpty || engineProfilePath.hasSuffix(".app/Contents/Resources/engine-profile.json") ? .base : .custom
+            let legacyBundle = engineProfilePath.hasSuffix(".app/Contents/Resources/engine-profile.json") ||
+                engineProfilePath.hasSuffix(".app/Contents/Resources/engine-profile-tiny.en-q5_1.json")
+            whisperModel = engineProfilePath.isEmpty || legacyBundle ? .base : .custom
         }
         guard let model = whisperModel, model != .custom else { return }
         engineProfilePath = resources?.appendingPathComponent("engine-profile-\(model.rawValue).json").path ?? ""

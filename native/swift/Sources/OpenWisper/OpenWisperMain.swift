@@ -27,7 +27,7 @@ import WisperPlatform
 
                 Indicator previews show the bottom-of-screen capsule.
                 Preview states also include idle, long-review, copied, and copy-failed.
-                --preview-engine ready|missing|checking|failed simulates engine setup without verification.
+                --preview-engine ready|apple|apple-grammar|missing|checking|failed simulates engine setup without verification.
                 --preview-theme blue|amber|cherry|graphite selects a Prism palette.
                 The CLI never requests microphone or Accessibility permission.
                 --transcribe-wav requires mono 16 kHz signed 16-bit PCM WAV and prints the transcript.
@@ -73,7 +73,8 @@ import WisperPlatform
             }
             if let path = value(after: "--render-indicator") {
                 try await renderPreview(to: URL(fileURLWithPath: path), settings: false, memory: false, light: false,
-                    compact: false, wide: false, engine: "ready", state: value(after: "--preview-state") ?? "recording",
+                    compact: false, wide: false, engine: value(after: "--preview-engine") ?? "ready",
+                    state: value(after: "--preview-state") ?? "recording",
                     indicator: true, theme: value(after: "--preview-theme"))
                 return
             }

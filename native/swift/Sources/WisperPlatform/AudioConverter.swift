@@ -22,12 +22,14 @@ final class PCM16AudioConverter {
     private let output: AVAudioPCMBuffer
     private let quantized: UnsafeMutablePointer<Int16>
     private var wav = Data(count: 44)
+    private let onPCM: PCMHandler?
+    private var sentThrough = 44
     private(set) var inputFrameCount = 0
     private(set) var lastLevel: Float = 0
     private var finished: Result<RecordedAudio, WisperError>?
 
     init(inputSampleRate: Double, channelCount: Int,
-         maximumDuration: TimeInterval = PCM16AudioConverter.maximumDuration) throws {
+         maximumDuration: TimeInterval = PCM16AudioConverter.maximumDuration, onPCM: PCMHandler? = nil) throws {
         guard inputSampleRate.isFinite, (8_000...192_000).contains(inputSampleRate),
               (1...32).contains(channelCount), maximumDuration.isFinite,
               maximumDuration >= Self.minimumDuration,
@@ -40,6 +42,7 @@ final class PCM16AudioConverter {
             throw WisperError.message("The microphone audio format is unsupported.")
         }
         self.inputSampleRate = inputSampleRate
+        self.onPCM = onPCM
         self.channelCount = channelCount
         self.maximumInputFrames = Int((inputSampleRate * maximumDuration).rounded(.down))
         self.maximumOutputFrames = Int((Self.sampleRate * maximumDuration).rounded(.down))
@@ -91,7 +94,11 @@ final class PCM16AudioConverter {
             lastLevel = Float((squares / Double(count)).squareRoot())
             feeder.begin(frameCount: count)
             inputFrameCount += count
-            do { try pump(endOfStream: false) }
+            do {
+                try pump(endOfStream: false)
+                // Never stream synthesized padding that finish() will trim.
+                try sendPCM(through: min(wav.count, 44 + outputFrameCount * 2))
+            }
             catch {
                 let failure = (error as? WisperError) ?? .message("Audio conversion failed.")
                 finished = .failure(failure)
@@ -99,6 +106,16 @@ final class PCM16AudioConverter {
             }
             offset += count
         }
+    }
+
+    private var outputFrameCount: Int {
+        Int((Double(inputFrameCount) * Self.sampleRate / inputSampleRate).rounded(.down))
+    }
+
+    private func sendPCM(through end: Int) throws {
+        guard let onPCM, end > sentThrough else { return }
+        try onPCM(wav.subdata(in: sentThrough..<end))
+        sentThrough = end
     }
 
     /// Idempotent. No reset/reuse across sessions; finalization drains the native
@@ -113,12 +130,13 @@ final class PCM16AudioConverter {
             try pump(endOfStream: true)
             // A fractional output sample cannot be represented. Keep floor(N *
             // outputRate / inputRate), so duration differs by less than 1 sample.
-            let frameCount = Int((Double(inputFrameCount) * Self.sampleRate / inputSampleRate).rounded(.down))
+            let frameCount = outputFrameCount
             let pcmBytes = frameCount * 2
             guard frameCount > 0, wav.count - 44 >= pcmBytes else {
                 throw WisperError.message("Audio conversion ended before all recorded frames were produced.")
             }
             if wav.count > pcmBytes + 44 { wav.removeSubrange((pcmBytes + 44)..<wav.count) }
+            try sendPCM(through: wav.count)
             wav.replaceSubrange(0..<44, with: Self.wavHeader(pcmBytes: pcmBytes))
             let result = RecordedAudio(wavData: wav, duration: Double(frameCount) / Self.sampleRate)
             finished = .success(result)

@@ -1,5 +1,15 @@
 # Open Wisper Swift changelog
 
+## 1.0.0-rc.5 — December 25, 2026
+
+- Choose Apple Speech or Apple Dictation to transcribe while recording on macOS 26 and later. Keep the existing Whisper choice when switching engines.
+- Put all three engine choices at the top of Settings. Leave room for the scrollbar, adapt controls to compact windows and show the build number under General.
+- Remove Tiny from Swift’s model menu and bundle. Existing Tiny selections move to Base while preserving other preferences.
+- Optionally correct grammar and punctuation after Stop with a personal OpenAI API key stored in macOS Keychain. Cleanup is off by default. Review can show the original.
+- Show finalization and cleanup timings in the memory details. [Model comparison and measurements](SpeechModels.md)
+
+Local Apple Silicon package, bundle 1.0.0, build 5. [Release record and checksum](../../docs/releases/swift-v1.0.0.md#fifth-candidate--december-25-2026)
+
 ## 1.0.0-rc.4 — December 7, 2026
 
 - Bring Prism Liquid Glass to the Ready, Review, and Settings window with four saved themes.

@@ -109,6 +109,30 @@ class PackageModelsTests(unittest.TestCase):
                     package_models.cached_model("base.en", "0" * 64, cache)
                 download.assert_not_called()
 
+    def test_selected_models_only_are_loaded_and_packaged(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            engine = root / "engine"
+            engine.write_bytes(b"engine")
+            profile = root / "manifest.json"
+            profile.write_text(json.dumps({"executable": {"path": "engine", "sha256": package_models.digest(engine)},
+                                           "model": {}}))
+            selected = ("base.en", "small.en")
+            catalog = {name: hashlib.sha256(name.encode()).hexdigest() for name in package_models.MODELS}
+            for name in selected:
+                (root / f"ggml-{name}.bin").write_bytes(name.encode())
+            output = root / "Resources"
+            with patch.object(package_models, "MODELS", catalog), patch.object(package_models, "check_dependencies"), \
+                 patch.object(package_models.urllib.request, "build_opener") as download:
+                package_models.package(profile, output, root, model_names=selected)
+                download.assert_not_called()
+                self.assertEqual({p.name for p in output.iterdir()},
+                                 {f"ggml-{name}.bin" for name in selected} |
+                                 {f"engine-profile-{name}.json" for name in selected})
+                for invalid in ([], ["other"], ["base.en", "base.en"]):
+                    with self.assertRaises(ValueError):
+                        package_models.package(profile, output, root, model_names=invalid)
+
     def test_insecure_redirect_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "HTTPS"):
             package_models.HTTPSRedirect().redirect_request(None, None, 302, "", {}, "http://example.com/model")

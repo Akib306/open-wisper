@@ -1,5 +1,19 @@
 # Swift implementation and verification
 
+## Fifth candidate packaging — December 25, 2026
+
+All 136 Swift tests across 25 suites and all 10 packaging tests passed. The Swift run on Apple Silicon included both on-device Apple recognition replays. Grammar cleanup used simulated API responses.
+
+The extracted rc.5 ZIP passed strict recursive signature verification, bundle and executable metadata checks, and both relocated Whisper profile checks. Base English and Small English both transcribed the public whisper.cpp fixture from that extracted bundle. The executable declares macOS 14 as its minimum. This package was verified on macOS 27.2.1 with the macOS 26 SDK. Live microphone and editor insertion checks for the packaged candidate remain pending. [Archive and checksum](releases/swift-v1.0.0.md#fifth-candidate--december-25-2026)
+
+## Local build 5 · December 25, 2026
+
+The installed Swift app is 1.0.0 build 5. Its executable matches the verified release build, and its signature passed strict recursive verification. The running Settings window showed Apple Speech, Apple Dictation and Whisper, with the previous Whisper choice still selected. The preferences file stayed byte-for-byte identical. The Swift bundle contains only Base and Small weights and profiles. Both transcribed the public whisper.cpp sample offline.
+
+All 136 Swift tests across 25 suites and 10 packaging tests passed. The Swift run included real-time replays through both Apple recognizers and a window resize test with overlay and always-visible scrollbars. [Speech model timings and accuracy limits](../native/swift/SpeechModels.md) cover the local comparison. Grammar tests used simulated responses and incurred no API charges.
+
+After the ad-hoc update, the running app reported automatic insertion enabled and Accessibility access unavailable. Choose **Settings → Text delivery → Enable cursor insertion…** to renew that permission. Microphone consent is requested on the next recording. No privacy settings were changed and no live microphone or editor test was run. This was a local install only.
+
 ## UI simplification and audit — November 15, 2026
 
 The [scored UX audit](research/ui-audit-2026-11-15.md) records an expert heuristic assessment of **25/40 before → 31/40 after**, and technical quality **13/20 → 14/20**. Simplified copy, actionable engine setup, visible verification status, empty Review, pinned Copy/Clear actions for long transcripts, typed Copy failure, brief Copied feedback, and Command-1/2/3 navigation preserve the approved Pebble style and existing memory-only transcript lifetime. The transcription peak remains visible.

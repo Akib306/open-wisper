@@ -1,6 +1,7 @@
 import AVFAudio
 import CWisperAudio
 import Foundation
+import os
 import Testing
 @testable import WisperPlatform
 import WisperCore
@@ -51,6 +52,31 @@ struct AudioConverterTests {
         #expect(pcm(cancelled.wavData).allSatisfy { abs($0) <= 1 / 32_768 })
         let silent = try convert([Float](repeating: 0, count: 4_800), rate: 48_000)
         #expect(pcm(silent.wavData).allSatisfy { $0 == 0 })
+    }
+
+    @Test(arguments: [8_000.0, 16_000.0, 44_100.0, 48_000.0, 96_000.0])
+    func liveStreamIncludesTheExactWAVTailOnce(rate: Double) throws {
+        let chunks = OSAllocatedUnfairLock(initialState: Data())
+        let converter = try PCM16AudioConverter(inputSampleRate: rate, channelCount: 1) { data in
+            chunks.withLock { $0.append(data) }
+        }
+        let samples = (0..<(Int(rate) + 113)).map { Float(sin(Double($0) / 29)) }
+        try samples.withUnsafeBufferPointer { try converter.append(interleaved: $0, frameCount: $0.count) }
+        #expect(!chunks.withLock { $0.isEmpty })
+        let audio = try converter.finish()
+        _ = try converter.finish()
+        #expect(chunks.withLock { $0 } == audio.wavData.dropFirst(44))
+    }
+
+    @Test func droppedChunkInvalidatesTheWholeRecording() throws {
+        let converter = try PCM16AudioConverter(inputSampleRate: 48_000, channelCount: 1) { _ in
+            throw WisperError.message("Overflow")
+        }
+        let samples = [Float](repeating: 0, count: 4096)
+        #expect(throws: WisperError.message("Overflow")) {
+            try samples.withUnsafeBufferPointer { try converter.append(interleaved: $0, frameCount: $0.count) }
+        }
+        #expect(throws: WisperError.message("Overflow")) { try converter.finish() }
     }
 
     @Test func clippingAndInvalidInput() throws {

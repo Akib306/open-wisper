@@ -4,6 +4,28 @@ import Testing
 
 @Suite("Whisper model selection")
 struct WhisperModelSettingsTests {
+    @Test func retiredTinyMovesToBaseWithoutLosingOtherPreferences() throws {
+        let old = Data("""
+        {"version":2,"engineProfilePath":"/old/Wisper.app/Contents/Resources/engine-profile-tiny.en-q5_1.json",
+         "whisperModel":"tiny.en-q5_1","hotkey":{"keyCode":2,"modifiers":4},"prismTheme":"graphite",
+         "automaticInsertion":false,"workerTimeout":60,"maximumDuration":180}
+        """.utf8)
+        var settings = try JSONDecoder().decode(AppSettings.self, from: old)
+        let resources = URL(fileURLWithPath: "/Applications/Open Wisper Swift.app/Contents/Resources")
+        settings.resolveModelProfile(resources: resources)
+        #expect(WhisperModel.allCases == [.base, .small, .custom])
+        #expect(settings.whisperModel == .base)
+        #expect(settings.engineProfilePath == resources.appendingPathComponent("engine-profile-base.en.json").path)
+        #expect(settings.hotkey == HotkeyCombination(keyCode: 2, modifiers: .option))
+        #expect(!settings.automaticInsertion && settings.colorTheme == .graphite)
+        #expect(settings.workerTimeout == 60 && settings.maximumDuration == 180)
+        let encoded = try JSONEncoder().encode(settings)
+        #expect(!String(decoding: encoded, as: UTF8.self).contains("tiny"))
+        #expect(throws: DecodingError.self) {
+            try JSONDecoder().decode(WhisperModel.self, from: Data(#""unknown""#.utf8))
+        }
+    }
+
     @Test func legacyCustomProfileInsideAnotherBundleIsPreserved() {
         var settings = AppSettings()
         settings.engineProfilePath = "/Applications/Other.app/Contents/Resources/engine-profile-custom.json"
@@ -17,6 +39,7 @@ struct WhisperModelSettingsTests {
         {"version":2,"engineProfilePath":"/custom/profile.json","hotkey":{"keyCode":49,"modifiers":3},"automaticInsertion":true,"workerTimeout":120,"maximumDuration":300}
         """.utf8)
         var settings = try JSONDecoder().decode(AppSettings.self, from: legacy)
+        #expect(settings.appleSpeech == nil && settings.openAIGrammar == nil)
         let resources = URL(fileURLWithPath: "/Applications/Open Wisper.app/Contents/Resources")
         settings.resolveModelProfile(resources: resources)
         #expect(settings.whisperModel == .custom)
@@ -31,6 +54,21 @@ struct WhisperModelSettingsTests {
         let restored = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
         #expect(restored.whisperModel == .small)
         #expect(restored.engineProfilePath.hasSuffix("/engine-profile-small.en.json"))
+    }
+
+    @Test func appleSelectionPreservesWhisperAndStoresOnlyTheGrammarPreference() throws {
+        var settings = AppSettings()
+        settings.whisperModel = .small
+        settings.appleSpeech = .speech
+        settings.openAIGrammar = true
+        let data = try JSONEncoder().encode(settings)
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect(json["openAIGrammar"] as? Bool == true)
+        #expect(!json.keys.contains { $0.lowercased().contains("apikey") })
+        var restored = try JSONDecoder().decode(AppSettings.self, from: data)
+        restored.resolveModelProfile(resources: URL(fileURLWithPath: "/other/app/Contents/Resources"))
+        #expect(restored.appleSpeech == .speech && restored.whisperModel == .small)
+        #expect(restored.engineProfilePath.hasSuffix("engine-profile-small.en.json"))
     }
 }
 

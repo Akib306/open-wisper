@@ -2,10 +2,54 @@ import AppKit
 import SwiftUI
 import Testing
 import WisperCore
+import WisperPlatform
 @testable import OpenWisper
 
 @Suite("Native window journeys", .serialized) @MainActor
 struct NativeUXTests {
+    @Test func settingsShowsLiveEnginesClearOfTheScrollbar() throws {
+        guard AppleLiveTranscriber.supported else { return }
+        let model = AppModel(preview: true)
+        model.settingsOpen = true
+        model.chooseModel(.small)
+        let window = makeWindow(model: model, navigation: WindowNavigation())
+        defer { window.close() }
+        let root = try #require(window.contentView)
+        let scroll = try #require(descendants(of: root).compactMap { $0 as? NSScrollView }.first)
+        let compact = NSSize(width: 340, height: 420)
+        let expanded = NSSize(width: 513, height: 720)
+        for (size, style) in [(compact, NSScroller.Style.overlay), (expanded, .overlay), (compact, .overlay), (compact, .legacy)] {
+            scroll.scrollerStyle = style
+            window.setContentSize(size)
+            settleLayout(window)
+            let picker = try #require(descendants(of: scroll).compactMap { $0 as? NSSegmentedControl }.first)
+            #expect((0..<picker.segmentCount).map { picker.label(forSegment: $0) } == ["Apple Speech", "Apple Dictation", "Whisper"])
+            #expect(picker.selectedSegment == 2)
+            let frame = picker.convert(picker.bounds, to: scroll)
+            let scroller = try #require(scroll.verticalScroller)
+            #expect(frame.minX >= 24)
+            let rightEdge = scroller.convert(scroller.bounds, to: scroll).minX
+            #expect(rightEdge - frame.maxX >= 7)
+            let delivery = try #require(descendants(of: scroll).compactMap { $0 as? NSSwitch }.first)
+            #expect(rightEdge - delivery.convert(delivery.bounds, to: scroll).maxX >= 7)
+            let viewport = scroll.convert(scroll.bounds, to: root)
+            #expect(viewport.width <= size.width)
+            #expect(viewport.minY >= 116)
+            for (index, engine) in [AppleSpeechModel.speech, .dictation, nil].enumerated() {
+                picker.selectedSegment = index
+                #expect(picker.sendAction(picker.action, to: picker.target))
+                settleLayout(window)
+                #expect(picker.selectedSegment == index)
+                #expect(model.settings.appleSpeech == engine)
+                #expect(model.settings.whisperModel == .small)
+            }
+        }
+    }
+
+    private func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+
     @Test func navigationAcceptsClicksInSegmentPadding() throws {
         let model = AppModel(preview: true)
         let navigation = WindowNavigation()
