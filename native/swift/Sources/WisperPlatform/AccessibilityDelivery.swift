@@ -1,7 +1,22 @@
 import AppKit
 import ApplicationServices
 import Carbon
+import Darwin
 import WisperCore
+
+enum EditorProcessIdentity {
+    static func startDate(processID: pid_t, launchDate: Date?) -> Date? {
+        guard processID > 0 else { return nil }
+        if let launchDate { return launchDate }
+        // Apps started outside Launch Services can have a bundle ID but no
+        // NSRunningApplication.launchDate. Still pin the exact process lifetime.
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(processID, PROC_PIDTBSDINFO, 0, &info, size) == size,
+              info.pbi_pid == processID, info.pbi_start_tvsec > 0 else { return nil }
+        return Date(timeIntervalSince1970: Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000)
+    }
+}
 
 enum EnabledEligibility {
     static func permitsEditing(status: AXError, value: CFTypeRef?, editable: Bool) -> Bool {
@@ -11,18 +26,20 @@ enum EnabledEligibility {
     }
 }
 
+enum TextEditability {
+    static func permitsEditing(isWebContent: Bool, selectedTextSettable: Bool, valueSettable: Bool,
+                               axEditable: Bool?, axIsEditable: Bool?) -> Bool {
+        guard axEditable != false, axIsEditable != false else { return false }
+        // Read-only WebKit inputs can report writable AXSelectedText. Check
+        // whether the value is editable without reading or replacing it.
+        return axEditable == true || axIsEditable == true || valueSettable || (!isWebContent && selectedTextSettable)
+    }
+}
+
 struct FocusedTextTarget {
     let element: AXUIElement
     let context: InsertionContext
     let supportsSelectedText: Bool
-    let isWebContent: Bool
-
-    init(element: AXUIElement, context: InsertionContext, supportsSelectedText: Bool, isWebContent: Bool = false) {
-        self.element = element
-        self.context = context
-        self.supportsSelectedText = supportsSelectedText
-        self.isWebContent = isWebContent
-    }
 }
 
 @MainActor protocol TextInsertionSystem: AnyObject {
@@ -92,7 +109,7 @@ struct FocusedTextTarget {
         guard let current = validatedTarget(saved.field, text: text) else {
             return DeliveryResult(.blocked, "The focused field or selection changed. Your transcript is ready to copy.")
         }
-        if current.supportsSelectedText && !current.isWebContent {
+        if current.supportsSelectedText && !current.context.isWebContent {
             switch system.replaceSelection(text, in: current) {
             case .success:
                 return DeliveryResult(.insertionRequested, "Sent to your cursor. Check the destination before inserting again.")
@@ -144,13 +161,11 @@ struct FocusedTextTarget {
         AXUIElementSetMessagingTimeout(application, 0.25)
         // Electron's documented assistive-technology handshake. Ask at Start so
         // its renderer can prepare focus/selection metadata before Stop.
-        let status = AXUIElementSetAttributeValue(application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
-        if status == .attributeUnsupported {
-            // Chrome activates its native accessibility tree when assistive
-            // technology reads the application role. Focus queries alone may
-            // keep returning no value until the renderer exposes the field.
-            _ = stringAttribute(application, kAXRoleAttribute)
-        }
+        AXUIElementSetAttributeValue(application, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        // Chrome initializes on a role query. Embedded WebKit can return no
+        // focus on its first query while it builds the accessibility tree.
+        _ = stringAttribute(application, kAXRoleAttribute)
+        _ = elementAttribute(application, kAXFocusedUIElementAttribute)
     }
 
     func replaceSelection(_ text: String, in target: FocusedTextTarget) -> AXError {
@@ -182,10 +197,13 @@ struct FocusedTextTarget {
         guard !IsSecureEventInputEnabled() else { return unavailable("Automatic insertion is unavailable while secure keyboard input is active.") }
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-              !app.isTerminated, let started = app.launchDate, let bundle = app.bundleIdentifier else {
+              !app.isTerminated, let bundle = app.bundleIdentifier else {
             return unavailable("Place the cursor in another app before stopping dictation.")
         }
         focusMetadata["frontmostBundle"] = bundle
+        guard let started = EditorProcessIdentity.startDate(processID: app.processIdentifier, launchDate: app.launchDate) else {
+            return unavailable("The editor’s process identity could not be verified.")
+        }
         let application = AXUIElementCreateApplication(app.processIdentifier)
         let systemWide = AXUIElementCreateSystemWide()
         AXUIElementSetMessagingTimeout(application, 0.25)
@@ -209,7 +227,11 @@ struct FocusedTextTarget {
         let global = candidate(in: systemWide, metadataKey: "systemFocusedRole")
         let local = candidate(in: application, metadataKey: "applicationFocusedRole")
         guard let resolved = FocusedElementResolver.resolve(systemWide: global, application: local,
-            processID: app.processIdentifier, focusedChild: { candidate in
+            processID: app.processIdentifier, focusedWindow: {
+                elementAttribute(application, kAXFocusedWindowAttribute).map(describe)
+            }, isFocusedContainer: { candidate in
+                boolAttribute(candidate.element, kAXFocusedAttribute) == true
+            }, focusedChild: { candidate in
                 guard let child = elementAttribute(candidate.element, kAXFocusedUIElementAttribute) else { return nil }
                 let result = describe(child)
                 focusMetadata["nestedFocusedRole"] = result.role ?? "unavailable"
@@ -218,21 +240,33 @@ struct FocusedTextTarget {
             return unavailable("No editable text field was focused when recording stopped.")
         }
         let element = resolved.element
-        guard let range = selectionRange(element) else {
-            return unavailable("The editor did not expose its cursor selection to Accessibility.")
-        }
+        focusMetadata["resolvedRole"] = role
         var pid: pid_t = 0
         guard AXUIElementGetPid(element, &pid) == .success, pid == app.processIdentifier else { return unavailable("The editor changed while checking its focused field.") }
+        guard let ancestry = secureAncestry(element) else { return unavailable("The editor did not expose whether this field is secure.") }
+        guard !ancestry.secure else { return unavailable("Automatic insertion is unavailable in secure fields. Review the transcript here.") }
+        guard let selection = TextSelectionResolver.resolve(isWebContent: ancestry.webContent, read: { name in
+            var value: CFTypeRef?
+            let status = AXUIElementCopyAttributeValue(element, name as CFString, &value)
+            return (status, value)
+        }) else {
+            focusMetadata["selection"] = "unavailable"
+            return unavailable("The editor did not expose its cursor selection to Accessibility.")
+        }
+        switch selection {
+        case .range: focusMetadata["selection"] = "available"
+        case .textMarkers: focusMetadata["selection"] = "text markers"
+        }
         let selectedText = isSettable(element, kAXSelectedTextAttribute)
-        // Browsers can expose an editable value without AXSelectedText support.
-        // Query editability only; never read or replace the whole document value.
-        let editable = selectedText || isSettable(element, kAXValueAttribute) ||
-            attribute(element, "AXEditable").map { CFEqual($0, kCFBooleanTrue) } == true
+        let valueSettable = isSettable(element, kAXValueAttribute)
+        let editable = TextEditability.permitsEditing(isWebContent: ancestry.webContent,
+            selectedTextSettable: selectedText, valueSettable: valueSettable,
+            axEditable: boolAttribute(element, "AXEditable"), axIsEditable: boolAttribute(element, kAXIsEditableAttribute))
         var enabledValue: CFTypeRef?
         let enabledStatus = AXUIElementCopyAttributeValue(element, kAXEnabledAttribute as CFString, &enabledValue)
         let eligible = EnabledEligibility.permitsEditing(status: enabledStatus, value: enabledValue, editable: editable)
-        focusMetadata["selection"] = "available"
         focusMetadata["selectedTextSettable"] = String(selectedText)
+        focusMetadata["valueSettable"] = String(valueSettable)
         focusMetadata["editable"] = String(editable)
         if enabledStatus == .attributeUnsupported && enabledValue == nil {
             focusMetadata["enabled"] = "unsupported"
@@ -241,12 +275,14 @@ struct FocusedTextTarget {
         } else {
             focusMetadata["enabled"] = "unavailable"
         }
-        guard let ancestry = secureAncestry(element) else { return unavailable("The editor did not expose whether this field is secure.") }
+        guard !app.isTerminated, NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+              !IsSecureEventInputEnabled() else {
+            return unavailable("The editor changed while checking its focused field.")
+        }
         return FocusedTextTarget(element: element,
             context: InsertionContext(processID: pid, processStartedAt: started, bundleID: bundle,
-                role: role, selectionLocation: range.location, selectionLength: range.length,
-                editable: eligible, secure: ancestry.secure), supportsSelectedText: selectedText,
-            isWebContent: ancestry.webContent)
+                role: role, selection: selection, editable: eligible, secure: ancestry.secure,
+                isWebContent: ancestry.webContent), supportsSelectedText: selectedText)
     }
 
     private func isSettable(_ element: AXUIElement, _ name: String) -> Bool {
@@ -259,6 +295,8 @@ struct FocusedTextTarget {
         var roles: [String] = []
         var webContent = false
         defer {
+            // The short per-ancestor timeout is only for the parent walk.
+            AXUIElementSetMessagingTimeout(element, 0.25)
             focusMetadata["securityAncestorCount"] = String(depth)
             focusMetadata["securityAncestorRoles"] = roles.joined(separator: ",")
         }
@@ -294,12 +332,8 @@ struct FocusedTextTarget {
         return (value as! AXUIElement)
     }
 
-    private func selectionRange(_ element: AXUIElement) -> CFRange? {
-        guard let value = attribute(element, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID() else { return nil }
-        let axValue = value as! AXValue
-        guard AXValueGetType(axValue) == .cfRange else { return nil }
-        var range = CFRange()
-        guard AXValueGetValue(axValue, .cfRange, &range), range.location >= 0, range.length >= 0 else { return nil }
-        return range
+    private func boolAttribute(_ element: AXUIElement, _ name: String) -> Bool? {
+        guard let value = attribute(element, name), CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
+        return CFEqual(value, kCFBooleanTrue)
     }
 }

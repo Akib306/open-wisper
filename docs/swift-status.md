@@ -1,5 +1,17 @@
 # Swift implementation and verification
 
+## Cursor detection — December 28, 2026
+
+The installed Swift app reported Accessibility granted and automatic insertion enabled. A disposable AppKit app launched directly had no Launch Services date, so the previous build rejected every control before checking focus. The new adapter verifies the process start time through macOS in that case. AppKit and WebKit both exposed editable combo boxes as `AXComboBox`. WebKit also exposed a rich editor as a focused `AXGroup` with a text marker range and no character offsets. Both forms were previously skipped. Read-only WebKit fields advertised writable selected text, so web delivery now also requires a writable value or explicit editability.
+
+The release modules delivered exact fixture text to seven scratch fields across processes. AppKit covered text, search and combo boxes. WebKit covered a plain input, a combo box, a contenteditable group and a standard contenteditable editor. Moving the caret within the same group between snapshot and delivery blocked Paste and preserved its text. Three read-only controls, a static group and a password field stayed ineligible. An isolated Chrome form separately passed readiness checks for nine editable fields, including a datalist, and rejected the three read-only, static and password controls.
+
+All 147 Swift tests across 27 suites passed, including the on-device speech replays, along with 10 packaging tests. Live field checks used a test process linked to the Swift modules with existing Accessibility access.
+
+An isolated VS Code scratch file saved the exact fixture text. Cursor exposed an eligible input in its own scratch window. A separate offline Chrome test confirmed the exact text, one Paste and zero Return events in four chat inputs covering an empty paragraph, plain text, selected formatted text and autocomplete. Focus changed before the remaining cases could be confirmed. Zed and live chatbot services remain unverified.
+
+The updated Swift app was installed in Applications and relaunched. Its executable matched the tested release build, the settings file was unchanged, and strict signature verification and both bundled profile checks passed. After Accessibility was renewed for the new ad-hoc signature, the running GUI confirmed automatic insertion enabled, Accessibility granted and an eligible T3 Code text area with 29 ancestors. This was a metadata check. Live microphone dictation into T3 Code remains unverified.
+
 ## Fifth candidate packaging — December 25, 2026
 
 All 136 Swift tests across 25 suites and all 10 packaging tests passed. The Swift run on Apple Silicon included both on-device Apple recognition replays. Grammar cleanup used simulated API responses.

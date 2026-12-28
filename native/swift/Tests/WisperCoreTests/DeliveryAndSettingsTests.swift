@@ -76,7 +76,26 @@ struct WhisperModelSettingsTests {
 struct DeliveryPolicyTests {
     func context() -> InsertionContext {
         InsertionContext(processID: 123, processStartedAt: Date(timeIntervalSince1970: 10), bundleID: "com.example.editor",
-                         role: "AXTextArea", selectionLocation: 5, selectionLength: 0, editable: true, secure: false)
+                         role: "AXTextArea", selection: .range(location: 5, length: 0), editable: true, secure: false)
+    }
+    @Test(arguments: ["AXComboBox", "AXSearchField", "AXGroup", "AXWebArea"])
+    func supportedControlsRequireEditableSelectionsAndContainersRequireWebContent(role: String) {
+        var field = context()
+        field.role = role
+        func blocked(_ target: InsertionContext) -> Bool {
+            DeliveryPolicy.blockedReason(snapshot: target, current: target, sameElement: true,
+                ownProcessID: 999, text: "Hello") != nil
+        }
+        #expect(blocked(field) == (role == "AXGroup" || role == "AXWebArea"))
+        field.isWebContent = true
+        #expect(!blocked(field))
+        field.editable = false
+        #expect(blocked(field))
+        field.editable = true
+        field.selection = .range(location: -1, length: 0)
+        #expect(blocked(field))
+        field.selection = .textMarkers(start: Data(), end: Data([1]))
+        #expect(blocked(field))
     }
     @Test func onlyUnchangedSupportedTargetIsEligible() {
         let snapshot = context()
@@ -84,8 +103,9 @@ struct DeliveryPolicyTests {
         var alternatives: [InsertionContext] = []
         var changed = snapshot; changed.processStartedAt = Date(); alternatives.append(changed)
         changed = snapshot; changed.processID += 1; alternatives.append(changed)
-        changed = snapshot; changed.selectionLocation += 1; alternatives.append(changed)
-        changed = snapshot; changed.selectionLength = 3; alternatives.append(changed)
+        changed = snapshot; changed.selection = .range(location: 6, length: 0); alternatives.append(changed)
+        changed = snapshot; changed.selection = .range(location: 5, length: 3); alternatives.append(changed)
+        changed = snapshot; changed.isWebContent = true; alternatives.append(changed)
         changed = snapshot; changed.secure = true; alternatives.append(changed)
         changed = snapshot; changed.editable = false; alternatives.append(changed)
         changed = snapshot; changed.bundleID = "com.other.app"; alternatives.append(changed)

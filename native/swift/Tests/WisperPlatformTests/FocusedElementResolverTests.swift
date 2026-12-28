@@ -5,6 +5,55 @@ import Testing
 
 @Suite("Focused editor resolution") @MainActor
 struct FocusedElementResolverTests {
+    @Test func focusedWindowCanSupplyMissingFocusButCannotOverrideAnotherControl() throws {
+        let window = FocusedElementResolver.Candidate(element: AXUIElementCreateApplication(234_567),
+            processID: 123, role: "AXWindow")
+        let field = FocusedElementResolver.Candidate(element: AXUIElementCreateApplication(234_568),
+            processID: 123, role: "AXTextField")
+        let button = FocusedElementResolver.Candidate(element: AXUIElementCreateApplication(234_569),
+            processID: 123, role: "AXButton")
+        let input = try #require(FocusedElementResolver.resolve(systemWide: nil, application: nil, processID: 123,
+            focusedWindow: { window }, focusedChild: { $0.role == "AXWindow" ? field : nil }))
+        #expect(CFEqual(input.element, field.element))
+        #expect(FocusedElementResolver.resolve(systemWide: nil, application: button, processID: 123,
+            focusedWindow: { window }, focusedChild: { $0.role == "AXWindow" ? field : nil }) == nil)
+        #expect(FocusedElementResolver.resolve(systemWide: nil, application: nil, processID: 999,
+            focusedWindow: { window }, focusedChild: { _ in field }) == nil)
+    }
+
+    @Test(arguments: ["AXComboBox", "AXSearchField"])
+    func editableControlsCanBeTheFocusedInput(role: String) throws {
+        let field = FocusedElementResolver.Candidate(element: AXUIElementCreateApplication(234_567),
+            processID: 123, role: role)
+        let result = try #require(FocusedElementResolver.resolve(systemWide: field, application: nil, processID: 123))
+        #expect(CFEqual(result.element, field.element))
+    }
+
+    @Test(arguments: ["AXGroup", "AXWebArea"])
+    func webContainerRequiresExplicitFocusAndYieldsToConcreteInput(role: String) throws {
+        let container = FocusedElementResolver.Candidate(element: AXUIElementCreateApplication(234_567),
+            processID: 123, role: role)
+        let field = FocusedElementResolver.Candidate(element: AXUIElementCreateApplication(234_568),
+            processID: 123, role: "AXTextField")
+        #expect(FocusedElementResolver.resolve(systemWide: container, application: nil, processID: 123) == nil)
+        let editor = try #require(FocusedElementResolver.resolve(systemWide: container, application: nil,
+            processID: 123, isFocusedContainer: { _ in true }))
+        #expect(CFEqual(editor.element, container.element))
+        let result = try #require(FocusedElementResolver.resolve(systemWide: container, application: field,
+            processID: 123, isFocusedContainer: { _ in true }))
+        #expect(CFEqual(result.element, field.element))
+    }
+
+    @Test func comboBoxWithItsOwnFieldResolvesTheFocusedChild() throws {
+        let combo = FocusedElementResolver.Candidate(element: AXUIElementCreateApplication(234_567),
+            processID: 123, role: "AXComboBox")
+        let field = FocusedElementResolver.Candidate(element: AXUIElementCreateApplication(234_568),
+            processID: 123, role: "AXTextField")
+        let result = try #require(FocusedElementResolver.resolve(systemWide: combo, application: nil,
+            processID: 123, focusedChild: { _ in field }))
+        #expect(CFEqual(result.element, field.element))
+    }
+
     @Test func followsFocusedContainerToItsTextInput() throws {
         let container = AXUIElementCreateApplication(234_567)
         let field = AXUIElementCreateApplication(234_568)

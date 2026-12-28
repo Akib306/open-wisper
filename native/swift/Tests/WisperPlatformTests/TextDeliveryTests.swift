@@ -4,6 +4,32 @@ import Testing
 import WisperCore
 @testable import WisperPlatform
 
+@Suite struct EditorMetadataTests {
+    @Test func fallbackIdentifiesTheProcessWhenLaunchServicesHasNoDate() throws {
+        let pid = ProcessInfo.processInfo.processIdentifier
+        let start = try #require(EditorProcessIdentity.startDate(processID: pid, launchDate: nil))
+        #expect(start <= Date())
+        #expect(EditorProcessIdentity.startDate(processID: pid, launchDate: nil) == start)
+        #expect(EditorProcessIdentity.startDate(processID: Int32.max, launchDate: nil) == nil)
+        #expect(EditorProcessIdentity.startDate(processID: 0, launchDate: nil) == nil)
+        let launch = Date(timeIntervalSince1970: 100)
+        #expect(EditorProcessIdentity.startDate(processID: pid, launchDate: launch) == launch)
+    }
+
+    @Test func readOnlyWebFieldsCanAdvertiseWritableSelectedText() {
+        #expect(!TextEditability.permitsEditing(isWebContent: true, selectedTextSettable: true,
+            valueSettable: false, axEditable: nil, axIsEditable: nil))
+        #expect(TextEditability.permitsEditing(isWebContent: false, selectedTextSettable: true,
+            valueSettable: false, axEditable: nil, axIsEditable: nil))
+        #expect(TextEditability.permitsEditing(isWebContent: true, selectedTextSettable: false,
+            valueSettable: true, axEditable: nil, axIsEditable: nil))
+        #expect(TextEditability.permitsEditing(isWebContent: true, selectedTextSettable: false,
+            valueSettable: false, axEditable: nil, axIsEditable: true))
+        #expect(!TextEditability.permitsEditing(isWebContent: true, selectedTextSettable: true,
+            valueSettable: true, axEditable: true, axIsEditable: false))
+    }
+}
+
 @Suite struct EnabledEligibilityTests {
     @Test func unsupportedEnabledRequiresPositiveEditability() {
         #expect(EnabledEligibility.permitsEditing(status: .attributeUnsupported, value: nil, editable: true))
@@ -40,9 +66,8 @@ import WisperCore
     init(selectedText: Bool, webContent: Bool = false) {
         current = FocusedTextTarget(element: AXUIElementCreateApplication(987_654),
             context: InsertionContext(processID: 987_654, processStartedAt: Date(timeIntervalSince1970: 10),
-                bundleID: "test.scratch-editor", role: "AXTextArea", selectionLocation: 4,
-                selectionLength: 0, editable: true, secure: false), supportsSelectedText: selectedText,
-            isWebContent: webContent)
+                bundleID: "test.scratch-editor", role: "AXTextArea", selection: .range(location: 4, length: 0),
+                editable: true, secure: false, isWebContent: webContent), supportsSelectedText: selectedText)
     }
     func focusedTarget() -> FocusedTextTarget? { current }
     func replaceSelection(_ text: String, in target: FocusedTextTarget) -> AXError {
@@ -58,6 +83,34 @@ import WisperCore
 
 @Suite("Cursor delivery and clipboard ownership") @MainActor
 struct TextDeliveryTests {
+    @Test func webGroupRequiresTheSameSelectionMarkersForOneGuardedPaste() async throws {
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        board.setString("original", forType: .string)
+        let system = FakeInsertionSystem(selectedText: true, webContent: true)
+        let delivery = AccessibilityDelivery(system: system, paster: ClipboardPaster(pasteboard: board, settle: {}))
+        let field = try #require(system.current)
+        func setEndpoints(_ start: UInt8, _ end: UInt8) {
+            var context = field.context
+            context.role = "AXGroup"
+            context.selection = .textMarkers(start: Data([start]), end: Data([end]))
+            system.current = FocusedTextTarget(element: field.element, context: context, supportsSelectedText: true)
+        }
+
+        for (start, end) in [(2, 3), (1, 4)] {
+            setEndpoints(1, 3)
+            let token = try #require(delivery.snapshot())
+            setEndpoints(UInt8(start), UInt8(end))
+            #expect(await delivery.deliver("fixture", to: token).outcome == .blocked)
+        }
+        #expect(system.writes == 0 && system.pastes == 0)
+        let token = try #require(delivery.snapshot())
+        system.onPaste = { #expect(board.string(forType: .string) == "fixture") }
+        #expect(await delivery.deliver("fixture", to: token).outcome == .insertionRequested)
+        #expect(system.writes == 0 && system.pastes == 1)
+        #expect(board.string(forType: .string) == "original")
+    }
+
     @Test func preparationEnablesEditorSupportWithoutCapturingTheDestination() async {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
@@ -158,7 +211,7 @@ struct TextDeliveryTests {
         let token = delivery.snapshot()
         let field = try #require(system.current)
         var changed = field.context
-        changed.selectionLocation += 1
+        changed.selection = .range(location: 5, length: 0)
         system.current = FocusedTextTarget(element: field.element, context: changed, supportsSelectedText: false)
         #expect(await delivery.deliver("spoken words", to: token).outcome == .blocked)
         let next = delivery.snapshot()
